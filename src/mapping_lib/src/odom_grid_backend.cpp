@@ -175,7 +175,7 @@ void OdomGridBackend::integrateScan(
         const double angle =
             scan.angle_min + static_cast<double>(i) * scan.angle_increment;
 
-        // 激光扇面方向与底盘一致（TurtleBot3 激光安装偏航为 0）
+        // 激光扇面方向与底盘一致（本项目仿真的激光安装偏航为 0）
         const double end_x = position.x + cast_range * std::cos(yaw + angle);
         const double end_y = position.y + cast_range * std::sin(yaw + angle);
 

@@ -8,7 +8,6 @@ install(DIRECTORY
   launch
   config
   worlds
-  models
   urdf
   rviz
   DESTINATION share/${PROJECT_NAME}

@@ -17,8 +17,6 @@
   <exec_depend>ros_gz_bridge</exec_depend>
   <exec_depend>slam_toolbox</exec_depend>
   <exec_depend>tf2_ros</exec_depend>
-  <exec_depend>turtlebot3_gazebo</exec_depend>
-  <exec_depend>turtlebot3_description</exec_depend>
   <exec_depend>turtlebot4_description</exec_depend>
   <exec_depend>turtlebot4_gz_bringup</exec_depend>
   <exec_depend>irobot_create_common_bringup</exec_depend>
