@@ -10,12 +10,12 @@
 
 本项目当前适配的实测环境：
 
-| 项 | 版本 |
-|---|---|
-| 系统 | Ubuntu 24.04 (noble) |
-| ROS 2 | **Jazzy**（`/opt/ros/jazzy`） |
-| Gazebo | Gazebo Sim 8.11.0（Harmonic），随 `ros-jazzy-ros-gz` 的 vendor 包提供 |
-| 仿真机器人 | **TurtleBot 4 Lite**（`ros-jazzy-turtlebot4-*`，默认）；TurtleBot3（`robot:=turtlebot3` 回退） |
+| 项         | 版本                                                                     |
+| ---------- | ------------------------------------------------------------------------ |
+| 系统       | Ubuntu 24.04 (noble)                                                     |
+| ROS 2      | **Jazzy**（`/opt/ros/jazzy`）                                    |
+| Gazebo     | Gazebo Sim 8.11.0（Harmonic），随 `ros-jazzy-ros-gz` 的 vendor 包提供  |
+| 仿真机器人 | **TurtleBot 4 Lite**（`ros-jazzy-turtlebot4-*`，唯一仿真机器人） |
 
 > Ubuntu 24.04 上 **不支持** ROS 2 Humble，也装不了 Gazebo Classic（gazebo11 已 EOL）。
 > 仿真用的是新一代 Gazebo Sim（`gz sim`），走 `ros_gz` 桥接，不是 Classic。
@@ -49,15 +49,16 @@ my_robot/
     ├── mapping_lib/              # 建图 facade：odom_grid / slam_toolbox / custom_slam
     ├── navigation_lib/           # A* 全局规划 + 路径跟踪 + 前沿自动探索
     │
-    ├── my_robot_bringup/         # 仿真环境、机器人、launch、rviz、桥接
+    ├── my_robot_bringup/         # 仿真环境、机器人、launch、rviz、配置
     │   ├── worlds/room_world.world       # 四室 + 走廊测试环境
-    │   ├── models/                       # TurtleBot3 自定义模型（回退路径）
-    │   ├── urdf/                         # TurtleBot4 模型副本（去掉 OAK-D 等）
-    │   ├── launch/sim_turtlebot4.launch.py  # Gazebo + TB4 + 官方桥接（默认）
-    │   ├── launch/sim.launch.py          # Gazebo + TurtleBot3 + ros_gz 桥接
-    │   ├── launch/bringup.launch.py      # 仿真 + 主节点（robot 参数选择机器人）
+    │   ├── urdf/                         # TurtleBot4 模型副本（OAK-D 已恢复）
+    │   ├── launch/sim_turtlebot4.launch.py  # Gazebo + TB4 + 官方桥接
+    │   ├── launch/bringup.launch.py      # 仿真 + 主节点
+    │   ├── launch/localization.launch.py # map_server + AMCL 静态地图定位
     │   ├── scripts/world_lidar.py        # CPU 射线投射生成 /scan（TB4）
-    │   ├── config/bridge.yaml            # TurtleBot3 的桥接配置
+    │   ├── scripts/map_to_world.py       # 灰度地图 → Gazebo world
+    │   ├── config/amcl.yaml              # AMCL 定位参数
+    │   ├── config/slam_toolbox.yaml      # slam_toolbox 建图参数
     │   └── rviz/my_robot.rviz
     │
     └── my_robot_project/         # 顶层调度，链接上面各库
@@ -111,7 +112,6 @@ ros2 run my_robot_project main_node
 ./sim.sh headless:=true
 ./sim.sh rviz:=true
 ./sim.sh --show-args              # 查看全部 launch 参数
-./sim.sh robot:=turtlebot3        # 回退到 TurtleBot3（默认 burger）
 ```
 
 `sim.sh` 内部会先 source ROS 与 `install/setup.bash`，无需手动处理环境。
@@ -120,26 +120,26 @@ ros2 run my_robot_project main_node
 ```bash
 source /opt/ros/jazzy/setup.bash
 source install/setup.bash
-ros2 launch my_robot_bringup bringup.launch.py        # 仿真 + 主节点（默认 TB4 Lite）
+ros2 launch my_robot_bringup bringup.launch.py        # 仿真 + 主节点
 ros2 launch my_robot_bringup sim_turtlebot4.launch.py # 只起 TB4 仿真
-ros2 launch my_robot_bringup sim.launch.py            # 只起 TurtleBot3 仿真（回退）
 ```
 
 常用 launch 参数：
 
-| 参数 | 默认 | 说明 |
-|---|---|---|
-| `robot` | `turtlebot4_lite` | 仿真机器人：`turtlebot4_lite` / `turtlebot3` |
-| `tb4_model` | `lite` | TB4 型号：`lite` / `standard` |
-| `world` | 本包 `worlds/room_world.world` | world 文件绝对路径 |
-| `model` | 环境变量 `TURTLEBOT3_MODEL`，未设置时为 `burger` | TurtleBot3 型号（仅 `robot:=turtlebot3` 时生效） |
-| `headless` | `false` | `true` 时只起 Gazebo server（无 GUI） |
-| `rviz` | `false` | 同时启动 RViz2 |
-| `x_pose` / `y_pose` / `yaw` | `-3.5` / `2.0` / `0.0` | 初始位姿，默认在 Room A |
-| `software_rendering` | `true` | 只对 TurtleBot3 生效；TB4 必须交给 Mesa 自动选择（见下文） |
-| `explore` | `false` | 启动前沿自动探索 |
-| `mapping_backend` | `odom_grid` | 建图后端：`odom_grid` / `slam_toolbox` / `custom_slam` |
-| `slam_params_file` | 本包 `config/slam_toolbox.yaml` | slam_toolbox 参数文件 |
+| 参数                              | 默认                              | 说明                                                                                                                              |
+| --------------------------------- | --------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `tb4_model`                     | `lite`                          | TB4 型号：`lite` / `standard`                                                                                                 |
+| `world`                         | 本包 `worlds/room_world.world`  | world 文件绝对路径                                                                                                                |
+| `headless`                      | `false`                         | `true` 时只起 Gazebo server（无 GUI）                                                                                           |
+| `rviz`                          | `false`                         | 同时启动 RViz2                                                                                                                    |
+| `real_time_factor`              | `2.0`                           | 仿真速度倍率：launch 复制 world 到 `/tmp` 并改写 `<real_time_factor>`；`1.0` 为实时。本机实测 2.0 可稳定跑到约 1.8–2.0 RTF |
+| `x_pose` / `y_pose` / `yaw` | `-3.5` / `2.0` / `0.0`      | 初始位姿，默认在 Room A                                                                                                           |
+| `software_rendering`            | `false`                         | `true` 时强制 Mesa 软件渲染（llvmpipe）；默认走 WSL d3d12 硬件渲染（作用于 GUI/RViz）                                           |
+| `gpu_adapter`                   | `NVIDIA`                        | WSL d3d12 使用的显卡名（`MESA_D3D12_DEFAULT_ADAPTER_NAME`），可改 `AMD`，留空由 Mesa 选默认                                   |
+| `lidar_source`                  | `raycast`                       | `raycast`=静态 world CPU 射线投射；`native`=gz 原生 gpu_lidar，支持动态障碍                                                  |
+| `explore`                       | `false`                         | 启动前沿自动探索                                                                                                                  |
+| `mapping_backend`               | `odom_grid`                     | 建图后端：`odom_grid` / `slam_toolbox` / `custom_slam`                                                                      |
+| `slam_params_file`              | 本包 `config/slam_toolbox.yaml` | slam_toolbox 参数文件                                                                                                             |
 
 ### 测试环境
 
@@ -150,33 +150,46 @@ ros2 launch my_robot_bringup sim.launch.py            # 只起 TurtleBot3 仿真
 
 默认 TB4 Lite 仿真下（实测）：
 
-| 话题 | 类型 | 频率（实测） | 说明 |
-|---|---|---|---|
-| `/scan` | `sensor_msgs/msg/LaserScan` | ≈10 Hz，720 点（0.5°） | 由 `world_lidar` 用 world 几何 + 真值位姿做 CPU 射线投射；量程 0.164–12 m，frame `rplidar_link` |
-| `/odom` | `nav_msgs/msg/Odometry` | ≈62 Hz | `diff_drive_controller` 发布，同时广播 `odom→base_link` |
-| `/imu` | `sensor_msgs/msg/Imu` | ≈62 Hz | Create3 IMU，bridge 里补的一条 gz 桥 |
-| `/joint_states`、`/tf` | — | 运行中 | 由 `joint_state_broadcaster` / `diff_drive_controller` 直接发布 |
-| `/clock` | `rosgraph_msgs/msg/Clock` | — | 由 Gazebo 提供 |
+| 话题                       | 类型                          | 频率（实测）             | 说明                                                                                                 |
+| -------------------------- | ----------------------------- | ------------------------ | ---------------------------------------------------------------------------------------------------- |
+| `/scan`                  | `sensor_msgs/msg/LaserScan` | ≈10 Hz | 默认 `raycast`：`world_lidar` 720 点 CPU 射线投射；`lidar_source:=native` 时是 gz 原生 gpu_lidar（640 点），能看动态障碍；frame `rplidar_link` |
+| `/odom`                  | `nav_msgs/msg/Odometry`     | ≈62 Hz                  | `diff_drive_controller` 发布，同时广播 `odom→base_link`                                         |
+| `/imu`                   | `sensor_msgs/msg/Imu`       | ≈62 Hz                  | Create3 IMU，bridge 里补的一条 gz 桥                                                                 |
+| `/oakd/rgb/preview/image_raw` | `sensor_msgs/msg/Image` | ≈30 Hz                | OAK-D RGB，320×240，frame `oakd_rgb_camera_optical_frame`                                      |
+| `/oakd/rgb/preview/depth` | `sensor_msgs/msg/Image`     | ≈30 Hz                  | OAK-D 深度图（与 RGB 同一传感器）                                                                  |
+| `/oakd/rgb/preview/depth/points` | `sensor_msgs/msg/PointCloud2` | ≈30 Hz          | 深度点云                                                                                             |
+| `/oakd/rgb/preview/camera_info` | `sensor_msgs/msg/CameraInfo` | ≈30 Hz            | 相机内参                                                                                             |
+| `/joint_states`、`/tf` | —                            | 运行中                   | 由 `joint_state_broadcaster` / `diff_drive_controller` 直接发布                                  |
+| `/clock`                 | `rosgraph_msgs/msg/Clock`   | —                       | 由 Gazebo 提供                                                                                       |
 
-`/cmd_vel` 的类型是 **`geometry_msgs/msg/TwistStamped`**（TB4 和 Jazzy 版 TB3 都是），
+`/cmd_vel` 的类型是 **`geometry_msgs/msg/TwistStamped`**，
 `navigation_lib` 的发布类型与之匹配。
 
 TB4 模型的裁剪与仿真适配都集中在
 [scripts/tb4_urdf.py](src/my_robot_bringup/scripts/tb4_urdf.py) 和
 [urdf/](src/my_robot_bringup/urdf/) 里，主要做了：
 
-- **激光不再用 gz 的 `gpu_lidar`**：llvmpipe 下它会连续几十秒只输出 `inf`，
-  导航只能停车。现在由
+- **激光不再用 gz 的 `gpu_lidar`**：早期 llvmpipe 下它会连续几十秒只输出
+  `inf`，导航只能停车；现在默认虽已走 d3d12 硬件渲染，TB4 仍保留 CPU
+  合成扫描以保证确定性（想恢复原版雷达见本节末尾）。激光由
   [scripts/world_lidar.py](src/my_robot_bringup/scripts/world_lidar.py)
   解析 world 里的静态 box 墙，并结合 Gazebo 真值位姿 `/sim_ground_truth_pose`
   做 CPU 2D 射线投射，稳定发布 `/scan`（10 Hz、720 点/0.5°、0.164–12 m、
   frame `rplidar_link`）。
   - 这是仿真专用做法：只对当前这个由 box 墙组成的 world 有效；
-  - 合成扫描仍按机器人位姿输出角度/距离，建图和导航照常使用轮式 odom。
-- 去掉 OAK-D 相机和相机支架网格（相机不用，link/TF 保留）。
+  - 合成扫描仍按机器人位姿输出角度/距离，建图和导航照常使用轮式 odom；
+  - **动态环境**（运行中新增/移动障碍）必须用 `lidar_source:=native`：
+    保留官方 RPLIDAR `gpu_lidar`（10 Hz、640 点、12 m），经 `/scan_raw` +
+    `scan_filter` 发布 `/scan`，frame 统一成 `rplidar_link`。`raycast` 方式
+    启动时只解析一次静态 world，看不到运行时障碍。
+- **OAK-D 相机已恢复**：`rgbd_camera`（30 Hz、320×240），由 gz Sensors
+  渲染，桥接到 `/oakd/rgb/preview/image_raw`、`depth`、`depth/points`、
+  `camera_info`。早期 llvmpipe 下相机会让 Ogre 段错误、所以曾裁掉；
+  现在 gz server 走 d3d12 硬件渲染，已重新启用。只有硬件 GL 不可用、
+  Mesa 退回 llvmpipe 时相机才可能不稳定。
 - 去掉所有 `gpu_lidar`（RPLIDAR + 悬崖 + 红外）和 Create3 自带的模型级
   Sensors 插件（它和 world 的 Sensors 系统重复）。
-- `odom_grid` 建图**不再把 inf 射线标成最大量程的空闲区域**（TB3 同样生效），
+- `odom_grid` 建图**不再把 inf 射线标成最大量程的空闲区域**，
   导航在激光缺失/过期时停车、缺失扇面按受阻处理。这样即使以后换回
   gz 雷达，坏帧也不会擦墙或让机器人盲开。
 - `SensorNode` 也会丢弃全 inf / 全 range_min 的坏帧（双保险）。
@@ -184,10 +197,6 @@ TB4 模型的裁剪与仿真适配都集中在
 > 想在有 3D 加速的机器上重新用 gz 原版雷达：把 `tb4_urdf.py` 里的
 > `KEEP_LIDARS` 改回 `{'rplidar'}`，在 launch 里恢复 `/scan_raw` 桥接和
 > `scripts/scan_filter.py` 即可；这些文件都还保留着。
-
-> 回退到 TurtleBot3 时，`my_robot_bringup/models/turtlebot3_burger/` 里的自定义模型
-> 把激光改成 **12 m / 10 Hz**（原版 3.5 m / 5 Hz），用于改善长廊里的 SLAM 可观测性。
-> `sim.launch.py` 会优先使用本包 models/ 下的模型；没有时回退到系统安装的版本。
 
 ### 自检
 
@@ -200,18 +209,32 @@ ros2 run sensor_interface_lib sensor_monitor
 会打印每类数据的第一帧信息，以及每 5 秒的接收速率统计。
 `main_node` 里的 `SensorNode` 使用同一套订阅逻辑，只缓存最新一帧供建图/导航取用。
 
-### 虚拟机渲染说明
+### 渲染说明（WSL2 / D3D12 硬件加速）
 
-开发机（VMware，8 vCPU / 16 GB）已关闭 VMware 3D 加速，Mesa 会自动选择
-**llvmpipe 软件渲染**。
+当前开发机是 WSL2（Ryzen 7 9700X，8 核 16 线程 / 15 GB / RTX 4070 Ti SUPER）。
+WSL 的 Mesa 默认会选 **llvmpipe**，必须显式 `GALLIUM_DRIVER=d3d12` 才会走
+D3D12 → GPU（WSLg 的已知行为，见
+[microsoft/wslg#1332](https://github.com/microsoft/wslg/issues/1332)）。
+launch 默认会自动设置：
 
-- **TB4（默认）**：TB4 已经不用 gz 的渲染类传感器（激光改用 CPU 射线投射），
-  所以 server 端不再有 GPU 雷达段错误问题。`LIBGL_ALWAYS_SOFTWARE=1` 只加在
-  **gz GUI 和 RViz** 两个显示进程上（`additional_env`），否则窗口会闪一下变黑。
-- **TurtleBot3（回退）**：`sim.launch.py` 仍保留 `software_rendering` 参数，
-  默认 `true`，对整条 launch 生效；实测 `false` 也能正常出 `/scan`。
-- 如果 GUI + RViz + 自动探索一起跑太卡（llvmpipe 下两个渲染窗口很吃 CPU），
-  建议用 `headless:=true rviz:=true`，只保留 RViz 看地图。
+- `GALLIUM_DRIVER=d3d12` + `MESA_LOADER_DRIVER_OVERRIDE=d3d12`
+- `MESA_D3D12_DEFAULT_ADAPTER_NAME=NVIDIA`（对应 `gpu_adapter` 参数；不设时
+  Mesa 在本机会选默认的 AMD 核显）
+
+实测 `glxinfo -B`：`D3D12 (NVIDIA GeForce RTX 4070 Ti SUPER)`、OpenGL 4.6、
+`Accelerated: yes`。Gazebo GUI 和 RViz 都会加载 `libd3d12`，RViz 的空闲
+CPU 从 llvmpipe 下约 109% 降到约 0.1%（有地图数据时约 40%）。
+
+- **TB4**：激光仍由 CPU 射线投射，但 server 端现在要渲染 OAK-D
+  `rgbd_camera`，所以 gz server 也带 d3d12 环境；gz GUI / RViz 的
+  `software_rendering` 单独控制。
+- **软件渲染回退**：`software_rendering:=true` 会设 `LIBGL_ALWAYS_SOFTWARE=1`
+  走 llvmpipe（旧 VM 或驱动不可用时用）。
+- RViz 的 Map 显示在 Mesa 下仍会报 `indexed_8bit_image` 的 GLSL 链接错误
+  （d3d12 和 llvmpipe 都会出现），这是 RViz/Mesa 的已知问题，不影响建图与
+  导航数据；需要对照时可切 `software_rendering:=true`。
+- CPU 有余量（16 线程），仿真默认以 `real_time_factor:=2.0` 运行；
+  GUI + RViz + 自动探索一起跑仍可用 `headless:=true rviz:=true` 进一步省资源。
 
 ## 建图（第二阶段）：可插拔后端
 
@@ -239,18 +262,18 @@ ros2 run sensor_interface_lib sensor_monitor
 
 参数（`mapping_node`）：
 
-| 参数 | 默认 | 说明 |
-|---|---|---|
-| `resolution` | `0.05` | 栅格分辨率（m） |
-| `width` / `height` | `400` / `400` | 栅格尺寸（格） |
-| `origin_x` / `origin_y` | `-10.0` / `-10.0` | 地图左下角在 odom 中的位置 |
-| `map_topic` | `/map` | 发布话题 |
-| `map_frame` / `odom_frame` | `map` / `odom` | 坐标系 |
-| `free_log_odds` | `-0.45` | 空闲更新量 |
-| `occupied_log_odds` | `0.9` | 占据更新量 |
-| `min_log_odds` / `max_log_odds` | `-3.0` / `3.5` | log-odds 截断范围 |
-| `occupied_threshold` | `0.4` | 占据/空闲判定阈值 |
-| `update_rate` / `publish_rate` | `20` / `2` | 建图处理 / 地图发布频率（Hz） |
+| 参数                                | 默认                  | 说明                          |
+| ----------------------------------- | --------------------- | ----------------------------- |
+| `resolution`                      | `0.05`              | 栅格分辨率（m）               |
+| `width` / `height`              | `400` / `400`     | 栅格尺寸（格）                |
+| `origin_x` / `origin_y`         | `-10.0` / `-10.0` | 地图左下角在 odom 中的位置    |
+| `map_topic`                       | `/map`              | 发布话题                      |
+| `map_frame` / `odom_frame`      | `map` / `odom`    | 坐标系                        |
+| `free_log_odds`                   | `-0.45`             | 空闲更新量                    |
+| `occupied_log_odds`               | `0.9`               | 占据更新量                    |
+| `min_log_odds` / `max_log_odds` | `-3.0` / `3.5`    | log-odds 截断范围             |
+| `occupied_threshold`              | `0.4`               | 占据/空闲判定阈值             |
+| `update_rate` / `publish_rate`  | `20` / `2`        | 建图处理 / 地图发布频率（Hz） |
 
 ### slam_toolbox（外部 SLAM，已接入）
 
@@ -316,6 +339,89 @@ RViz 的 Map display 已默认打开，Fixed Frame 是 `map`。
 输出是 nav2 标准的 PGM + YAML，后续可以用 `nav2_map_server` 的 map_server 加载。
 地图坐标系是 `map`。
 
+### 从灰度地图生成 Gazebo world
+
+保存下来的 PGM/YAML 可以直接还原成 Gazebo 环境（box 墙），脚本会做去噪、补 1 格墙缝、
+补外墙、合并墙段和最小墙厚等精修：
+
+```bash
+python3 src/my_robot_bringup/scripts/map_to_world.py \
+  maps/room_map_1126.yaml \
+  -o src/my_robot_bringup/worlds/room_world_from_map.world \
+  --close-outer --min-thickness 0.10 \
+  --preview /tmp/room_world_from_map.png
+```
+
+- `--spawn-x/-y` 默认 `-3.5 / 2.0`，表示地图原点 `(0,0)` 对应默认出生点，
+  生成的 world 坐标和 `room_map_1126`、AMCL 初始位姿 `(0,0,0)` 对齐；
+- `--close-outer`：沿地图外接矩形补一圈外墙，补掉探索边缘没观测到的缺口；
+- `--min-thickness 0.10`：墙至少 10 cm 厚；设 `0` 保持地图原始厚度；
+- `--preview`：输出墙线叠加图，方便检查；
+- 任意灰度图也可以：加 `--resolution / --origin-x / --origin-y`。
+
+生成后启动：
+
+```bash
+./sim.sh world:=$PWD/src/my_robot_bringup/worlds/room_world_from_map.world rviz:=true
+```
+
+配合静态地图导航：
+
+```bash
+./sim.sh mapping_backend:=custom_slam rviz:=true \
+  world:=$PWD/src/my_robot_bringup/worlds/room_world_from_map.world
+
+ros2 launch my_robot_bringup localization.launch.py \
+  map_file:=$PWD/maps/room_map_1126.yaml
+```
+
+生成的 world 是普通 SDF，可以继续手工改墙/门洞；重新运行脚本会覆盖。
+
+如果想先按“每个 occupied 栅格一个 box”的最直白方式验证：
+
+```bash
+python3 src/my_robot_bringup/scripts/map_to_world.py \
+  maps/room_map_1126.yaml --voxel --wall-height 2.2 \
+  -o src/my_robot_bringup/worlds/room_world_voxel.world
+```
+
+这张图有 1733 个占据格，生成 1733 个 box。Gazebo 能正常加载，但当前
+`world_lidar` 是 Python 逐 box 射线投射：720 射线 × 1733 box，实测扫描频率会
+从 10 Hz 掉到约 **1.5 Hz**，不适合实时建图/导航，只适合快速看几何。
+精修合并版（19 个 box）可以跑满 10 Hz。要保留逐格世界又跑实时，需要优化
+`world_lidar`（栅格/空间索引）或合并碰撞体。
+
+### 加载地图 + 定位（AMCL）
+
+静态地图导航用 AMCL 做定位。启动文件会自动起 `map_server` + `amcl`，
+并依次 configure/activate，不需要手动点 lifecycle：
+
+```bash
+# 终端 1：不建图的仿真
+./sim.sh mapping_backend:=custom_slam rviz:=true
+
+# 终端 2：加载地图 + AMCL
+ros2 launch my_robot_bringup localization.launch.py \
+  map_file:=$PWD/maps/room_map_1126.yaml
+```
+
+- AMCL 参数在 [config/amcl.yaml](src/my_robot_bringup/config/amcl.yaml)：
+  `likelihood_field`、60 束激光、`sigma_hit=0.15`、`update_min_d/a=0.10`、
+  3000 粒子。改完重启启动文件即可（symlink-install 不用重新编译）。
+- 默认初始位姿 `(0,0,0)`，只适用于“仿真刚出生、还没动过”的情况。
+  机器人已经动过时：
+
+  ```bash
+  ros2 launch my_robot_bringup localization.launch.py \
+    map_file:=$PWD/maps/room_map_1126.yaml set_initial_pose:=false
+  ```
+
+  然后在 RViz 里点一次 **2D Pose Estimate**；或者直接传
+  `initial_x:=... initial_y:=... initial_yaw:=...`。
+- 同一时刻只能有一个 `/map` 发布者和一个 `map→odom` 发布者：
+  跑 AMCL 时不要同时跑 slam_toolbox、静态 `map→odom` 或另一个 map_server。
+- 真机：`use_sim_time:=false`。
+
 ### 自动探索建图
 
 不想手动遥控时，加 `explore:=true`：
@@ -349,7 +455,7 @@ RViz 中 `/frontiers` 显示绿色候选边界点，红色球是当前探索目�
 > 需要看地图时再加 `rviz:=true`。
 
 当前限制：odom_grid 不做扫描匹配/回环（仿真里程计足够准）；激光相对底盘的平移
-（TB3 约 2 cm、TB4 约 4 mm）未补偿；slam_toolbox 后端在狭窄走廊里的自动探索目标
+（TB4 约 4 mm）未补偿；slam_toolbox 后端在狭窄走廊里的自动探索目标
 仍可能超时，需要继续调参。
 
 ## 栅格导航（第三阶段）
@@ -382,21 +488,21 @@ ros2 topic pub --once /goal_pose geometry_msgs/msg/PoseStamped \
 
 导航参数（在 `navigation_node` 上声明）：
 
-| 参数 | 默认 | 说明 |
-|---|---|---|
-| `robot_radius` | `0.25` | 障碍膨胀半径（m） |
-| `start_clear_radius` | `0.30` | 规划时放行机器人附近这段膨胀区（脱困） |
-| `safety_distance` | `0.40` | 激光前向安全距离，太近只转向不前进 |
-| `slow_distance` | `1.00` | 前方障碍小于此距离时线性减速（m） |
-| `unknown_penalty` | `2.0` | 未知格额外代价倍数（0 表示与空闲同价） |
-| `goal_tolerance` | `0.15` | 到达判定距离（m） |
-| `max_linear_speed` / `max_angular_speed` | `0.30` / `0.9` | 节点默认；bringup 对 **TB4 强制 0.15 / 0.5**（更重、激光有效帧率低），TB3 的 odom_grid 仍可用 0.30 / 0.9 |
-| `lookahead_distance` | `0.32` | 前视距离（m） |
-| `control_rate` | `20.0` | 控制频率（Hz） |
-| `replan_period` | `1.0` | 重规划周期（s） |
-| `goal_search_radius` | `1.5` | 目标吸附搜索半径（m） |
-| `nav_map_topic` | `/map` | 输入地图 |
-| `goal_topic` / `plan_topic` / `cmd_vel_topic` | `/goal_pose` / `/plan` / `/cmd_vel` | 接口话题 |
+| 参数                                                | 默认                                      | 说明                                                             |
+| --------------------------------------------------- | ----------------------------------------- | ---------------------------------------------------------------- |
+| `robot_radius`                                    | `0.25`                                  | 障碍膨胀半径（m）                                                |
+| `start_clear_radius`                              | `0.30`                                  | 规划时放行机器人附近这段膨胀区（脱困）                           |
+| `safety_distance`                                 | `0.40`                                  | 激光前向安全距离，太近只转向不前进                               |
+| `slow_distance`                                   | `1.00`                                  | 前方障碍小于此距离时线性减速（m）                                |
+| `unknown_penalty`                                 | `2.0`                                   | 未知格额外代价倍数（0 表示与空闲同价）                           |
+| `goal_tolerance`                                  | `0.15`                                  | 到达判定距离（m）                                                |
+| `max_linear_speed` / `max_angular_speed`        | `0.30` / `0.9`                        | 节点默认；bringup 对 TB4 强制 0.15 / 0.5（更重、激光有效帧率低） |
+| `lookahead_distance`                              | `0.32`                                  | 前视距离（m）                                                    |
+| `control_rate`                                    | `20.0`                                  | 控制频率（Hz）                                                   |
+| `replan_period`                                   | `1.0`                                   | 重规划周期（s）                                                  |
+| `goal_search_radius`                              | `1.5`                                   | 目标吸附搜索半径（m）                                            |
+| `nav_map_topic`                                   | `/map`                                  | 输入地图                                                         |
+| `goal_topic` / `plan_topic` / `cmd_vel_topic` | `/goal_pose` / `/plan` / `/cmd_vel` | 接口话题                                                         |
 
 实测（四室环境）：从出生点导航到 Room A 内的 `(1.0, 0.0)`，以及穿过 1 m 门洞到走廊
 `(0.5, -2.2)`，均能规划并到达；后者在终点前自动旋转对准门洞。
@@ -409,106 +515,15 @@ ros2 topic pub --once /goal_pose geometry_msgs/msg/PoseStamped \
 > （`safety_distance`）、激光数据过期即停车、以及 TB4 默认 0.15 m/s / 0.5 rad/s 的低速。
 > 正常探索时 odom 与 Gazebo 真值误差约 10 cm/几米。
 
-## TurtleBot3 回退仿真（备查）
-
-> 默认机器人是 TB4 Lite；只有传 `robot:=turtlebot3` 时才走下面这套。
-> 本项目的 `my_robot_bringup` 不要求 `TURTLEBOT3_MODEL` 环境变量（未设置时默认
-> `burger`，可用 `model:=` 覆盖）。
-
-> 下面这条只针对 TurtleBot3 官方 launch：**必须先设置机器人型号**，否则会因
-> `os.environ['TURTLEBOT3_MODEL']` 取不到值直接失败：
-
-```bash
-source /opt/ros/jazzy/setup.bash
-export TURTLEBOT3_MODEL=burger        # 可选：burger / waffle / waffle_pi
-```
-
-建议写进 `~/.bashrc`。
-
-### 官方 launch 启动
-
-```bash
-ros2 launch turtlebot3_gazebo turtlebot3_world.launch.py     # 官方世界
-ros2 launch turtlebot3_gazebo empty_world.launch.py          # 空世界
-ros2 launch turtlebot3_gazebo turtlebot3_house.launch.py     # 室内场景
-```
-
-启动后可用的关键话题：`/scan`、`/odom`、`/imu`、`/joint_states`、`/tf`、`/cmd_vel`。
-
-### 键盘遥控（另开一个终端）
-
-```bash
-source /opt/ros/jazzy/setup.bash
-export TURTLEBOT3_MODEL=burger
-ros2 run turtlebot3_teleop teleop_keyboard
-```
-
-### 可视化与导航（可选）
-
-```bash
-ros2 launch turtlebot3_bringup rviz2.launch.py
-
-# 建图（SLAM）
-ros2 launch turtlebot3_cartographer cartographer.launch.py use_sim_time:=true
-
-# 导航（自带 map.pgm / map.yaml）
-ros2 launch turtlebot3_navigation2 navigation2.launch.py use_sim_time:=true
-```
-
-> nav2 和 cartographer 的 `use_sim_time` 默认是 `false`，跑仿真时必须显式传 `use_sim_time:=true`，
-> 否则 TF 时间戳对不上。
-
-### ⚠️ nav2 必须先给初始位姿
-
-TurtleBot3 自带的 `param/burger.yaml` 里是 `set_initial_pose: false`（第 41 行），
-也就是说 **AMCL 不会自己发布 `map→odom`**，必须由你告诉它机器人在哪。
-而 nav2 的代价地图又必须在启动时拿到 `map→odom` 才能激活，于是形成死锁：
-
-```
-amcl 不给 map→odom  →  global_costmap 激活超时（约 75 秒）
-                     →  lifecycle_manager_navigation 放弃 bringup
-                     →  planner_server / bt_navigator 等全部停在 inactive
-```
-
-**正常流程**：nav2 起来后**尽快**（75 秒内）在 rviz 里点 **2D Pose Estimate**，
-点一下机器人实际所在的 `(-2.0, -0.5)` 并拖出朝向。AMCL 收到后立刻发布 `map→odom`，
-剩余节点会自动激活完成。
-
-**如果错过了这个窗口**，生命周期管理器已经退出，重新调 `manage_nodes` 也没用
-（它会试图从 `active` 状态的 `controller_server` 重新 configure，直接报
-`No transition matching 1 found for current state active` 而放弃）。
-此时按依赖顺序手动激活即可：
-
-```bash
-for n in planner_server bt_navigator behavior_server velocity_smoother \
-         collision_monitor waypoint_follower; do
-  ros2 lifecycle set /$n activate
-done
-```
-
-`planner_server` 激活时会连带激活它内部的 `global_costmap`，所以顺序不能乱。
-
-### 实测结论
-
-本项目在 Ubuntu 24.04 + Jazzy + Gazebo Sim 8.11.0（VMware，早期软渲染环境）下实测通过：
-
-- **nav2 全栈**：`NavigateToPose` 从 `(-1.95, -0.51)` 导航至 `(0.5, -0.5)`，
-  17.2 秒到达，`error_code: 0`，0 次恢复行为。
-- **Cartographer**：`map→odom` 以约 20 Hz 发布，地图正常增量构建
-  （123×115 @ 0.05 m，14145 格中约 5900 格为已知占据/空闲）。
-
-> 软渲染下 rviz 可能刷 `Message Filter dropping message ... queue is full`
-> 和 GLSL 链接警告，都是 llvmpipe 性能不足导致的显示层问题，不影响导航与建图。
-> 若出现较多，用 `headless:=true` 降低负载，或把 RViz 的显示订阅改为 Best Effort。
-
 ## 注意事项
 
 - **`gz` 命令依赖 ROS 环境**：Gazebo 是作为 `ros-jazzy-ros-gz` 的 vendor 包装在
   `/opt/ros/jazzy/opt/` 下的，不在系统 PATH 中，需先 `source /opt/ros/jazzy/setup.bash`。
   **不要**再从 OSRF 源安装独立的 `gz-harmonic`，会与 vendored 版本冲突。
-- **渲染**：当前 VM 已关闭 3D 加速，默认强制 Mesa 软件渲染（`software_rendering:=true`）。
-  若重新开启 VMware 3D 加速，可传 `software_rendering:=false` 使用硬件渲染；
-  两种模式都不要混用，否则 `/scan` 可能没有数据。
+- **渲染**：WSL2 上 Mesa 默认选 llvmpipe，launch 默认设置
+  `GALLIUM_DRIVER=d3d12` + `MESA_D3D12_DEFAULT_ADAPTER_NAME=NVIDIA` 走 GPU；
+  传 `software_rendering:=true` 可回退到软件渲染。两种模式不要混用，
+  否则 `/scan` 可能没有数据。
 - 退出仿真后若有残留的 `gz sim` 进程，**不要**用 `pkill -f 'gz sim'` ——
   这个模式会匹配到执行它的那条 shell 命令本身，把自己的终端一起杀掉。
   先列 PID 再按 PID 杀：
@@ -518,10 +533,10 @@ done
 
 ## 项目进度
 
-- [x] 第一阶段：机器人模型 + 环境加载 + 传感器数据接收
-- [x] 第二阶段：占据栅格建图（`mapping_lib`，发布 `/map`）
-- [x] 建图后端抽象 + slam_toolbox 接入（`mapping_backend:=slam_toolbox`）
-- [x] 第三阶段：栅格导航（`navigation_lib`，A* + 路径跟踪）
-- [x] 附加：前沿自动探索（`frontier_explorer`，`explore:=true`）
-- [x] 默认仿真机器人换成 TurtleBot 4 Lite（`robot:=turtlebot3` 可回退）
+- [X] 第一阶段：机器人模型 + 环境加载 + 传感器数据接收
+- [X] 第二阶段：占据栅格建图（`mapping_lib`，发布 `/map`）
+- [X] 建图后端抽象 + slam_toolbox 接入（`mapping_backend:=slam_toolbox`）
+- [X] 第三阶段：栅格导航（`navigation_lib`，A* + 路径跟踪）
+- [X] 附加：前沿自动探索（`frontier_explorer`，`explore:=true`）
+- [X] 仿真机器人只保留 TurtleBot 4 Lite
 - [ ] 第四阶段：房间分区 + 拓扑图（`room_segment_lib`、`my_robot_msgs`）

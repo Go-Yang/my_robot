@@ -5,11 +5,15 @@
 # 用法：
 #   ./sim.sh                          # Gazebo GUI + 仿真 + 主节点（默认 TB4 Lite）
 #   ./sim.sh headless:=true           # 只跑 Gazebo server
+#   ./sim.sh gui_follow:=false        # GUI 相机不自动跟随机器人（默认跟随）
 #   ./sim.sh rviz:=true               # 同时打开 RViz
 #   ./sim.sh explore:=true            # 前沿自动探索建图
 #   ./sim.sh mapping_backend:=slam_toolbox rviz:=true   # 用 slam_toolbox 建图（默认 odom_grid）
 #   ./sim.sh tb4_model:=standard      # TB4 换 Standard 型号
-#   ./sim.sh robot:=turtlebot3 model:=waffle            # 回退到 TurtleBot3
+#   ./sim.sh real_time_factor:=1.0    # 退回实时仿真（默认 2.0 倍速）
+#   ./sim.sh software_rendering:=true # 强制软件渲染（默认走 WSL d3d12 硬件）
+#   ./sim.sh gpu_adapter:=AMD         # 换显卡（默认 NVIDIA，留空由 Mesa 选）
+#   ./sim.sh lidar_source:=native     # 用 gz 原生雷达，支持动态障碍
 #   ./sim.sh --show-args              # 只查看可用参数
 
 # 工作空间根目录（取脚本所在目录，项目放在任意路径都不用改）

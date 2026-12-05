@@ -1,13 +1,13 @@
 # my_robot 参数列表
 
-按“机器人本体 → 各节点 ROS 参数 → slam_toolbox → launch 参数”整理。
+按“机器人本体 → 各节点 ROS 参数 → slam_toolbox / AMCL → launch 参数”整理。
 默认值以当前代码/配置为准；**大部分参数在节点 init 时读取一次，修改后需要重启仿真**。
 
 ---
 
-## 1. 机器人本体（TurtleBot 4 Lite 默认 / TurtleBot3 回退）
+## 1. 机器人本体（TurtleBot 4 Lite）
 
-### TurtleBot 4 Lite（默认，`robot:=turtlebot4_lite`）
+### TurtleBot 4 Lite（唯一仿真机器人）
 
 模型文件：[urdf/turtlebot4_lite_nocam.urdf.xacro](../src/my_robot_bringup/urdf/turtlebot4_lite_nocam.urdf.xacro)；
 后处理脚本：[scripts/tb4_urdf.py](../src/my_robot_bringup/scripts/tb4_urdf.py)。
@@ -22,37 +22,26 @@
 | 激光量程 | 0.164 ~ 12.0 m | 与 RPLIDAR A1M8 一致 |
 | 激光坐标系/安装位 | `rplidar_link`，相对 base_link `(0.0039, 0, 0.1395)` | link/TF 保留，合成扫描按 0° 对齐 |
 | IMU | 62 Hz，frame `turtlebot4/imu_link/imu` | 由 gz 桥接补充 |
+| OAK-D 相机 | `rgbd_camera`，30 Hz，320×240 | `/oakd/rgb/preview/{image_raw,depth,depth/points,camera_info}` |
 | 默认出生位姿 | `(-3.5, 2.0, 0.0)`，yaw=0 | Room A |
 | 底盘控制器速度上限 | 0.46 m/s，1.9 rad/s | 导航实际限制：TB4/odom_grid 与 slam_toolbox 均为 **0.15 / 0.5** |
-| 仿真裁剪 | 去掉 OAK-D、11 个悬崖/红外 gpu_lidar、相机支架网格 | 见脚本头部说明 |
+| 激光来源 | 默认 `raycast`（静态 world）；`lidar_source:=native` 用 gz gpu_lidar | native 为 10 Hz / 640 点 / 12 m，支持动态障碍 |
+| 仿真裁剪 | 去掉 11 个悬崖/红外 gpu_lidar；OAK-D 相机已恢复 | 见脚本头部说明 |
 
-> TB4 已经不用 gz 的 gpu_lidar（激光由 `world_lidar.py` 合成），server 端不需要
-> 强制软件渲染；但 gz GUI 和 RViz 需要 `LIBGL_ALWAYS_SOFTWARE=1` 才能在无 3D
-> 加速的 VM 上正常显示。launch 里按进程单独设置。
+> TB4 的激光仍由 `world_lidar.py` 合成，但 server 端现在有 OAK-D
+> `rgbd_camera`，需要 OpenGL 渲染，launch 会给 gz server 单独设置 d3d12
+> 环境；gz GUI 和 RViz 的 `software_rendering` 单独控制。只有硬件 GL
+> 不可用、Mesa 退回 llvmpipe 时，相机才可能不稳定。
 
-### TurtleBot3（回退，`robot:=turtlebot3`）
+> TB4 的模型适配集中在 `tb4_urdf.py` 和 `urdf/` 下，改完需要重启仿真
+> （`robot_state_publisher` 每次启动重新生成）。
 
-模型文件：[models/turtlebot3_burger/model.sdf](../src/my_robot_bringup/models/turtlebot3_burger/model.sdf)
-
-| 项目 | 值 | 说明 |
-|---|---|---|
-| 底盘碰撞盒 | 0.14 × 0.14 × 0.14 m | base_link |
-| 轮距 | 0.160 m | DiffDrive |
-| 轮半径 | 0.033 m | DiffDrive |
-| 最大线加速度 | 1.0 m/s² | DiffDrive |
-| 里程计发布频率 | 30 Hz | DiffDrive |
-| 激光更新率 | **10 Hz** | 自定义（原版 5 Hz） |
-| 激光采样数 | 360 | 0 ~ 2π |
-| 激光量程 | **0.12 ~ 12.0 m** | 自定义（原版 0.12 ~ 3.5 m） |
-| 激光分辨率/噪声 | 0.015 m / σ=0.01 m | gpu_lidar |
-| 激光坐标系/安装位 | `base_scan`，相对 base_link `(-0.032, 0, 0.171)` | |
-| IMU | 200 Hz，frame `imu_link` | |
-| 默认出生位姿 | `(-3.5, 2.0, 0.01)`，yaw=0 | Room A |
-| 规划用机器人半径 | 0.25 m | 导航膨胀半径，不是物理尺寸 |
-| 底盘硬件速度上限 | ≈0.22 m/s，≈2.84 rad/s | burger 官方指标；仿真空闲时可超 |
-
-> 改 TB3 激光参数就改 `model.sdf`；TB4 的模型适配集中在 `tb4_urdf.py` 和
-> `urdf/` 下，改完需要重启仿真（`robot_state_publisher` 每次启动重新生成）。
+> OAK-D 的 `/oakd/rgb/preview/depth/points` 由 Gazebo `rgbd_camera` 生成，
+> 点坐标实际在 `oakd_rgb_camera_frame`（x 前 / y 左 / z 上）；
+> `image_raw`、`depth`、`camera_info` 在 `oakd_rgb_camera_optical_frame`
+> （x 右 / y 下 / z 前）。launch 用单独的 `oakd_points_bridge` 把 points 的
+> `frame_id` 覆盖成传感器系；RViz 的 PointCloud2 用 `base_link` 或 `map`
+> 作为 Fixed Frame 才会和机器人/世界对齐。
 
 ---
 
@@ -78,7 +67,8 @@
 | `lidar_height` | `0.1395` | 只选取与该高度相交的 box |
 
 > 这是**仿真专用**的 CPU 射线投射：解析 world 里的静态 box 墙，结合真值位姿
-> 生成 LaserScan，绕开 llvmpipe 下不可靠的 gpu_lidar。只适用于当前这种由 box
+> 生成 LaserScan，绕开早期 llvmpipe 下不可靠的 gpu_lidar（现在默认有 d3d12
+> 硬件渲染，但 TB4 仍保留 CPU 合成以保证确定性）。只适用于当前这种由 box
 > 墙组成的世界，不模拟动态障碍。`scan_filter.py` 保留作为恢复 gz 雷达时的备选。
 
 订阅后缓存最新帧；每 5 s 打印一次接收速率。
@@ -146,9 +136,8 @@
 | `plan_topic` | `/plan` | 路径输出 |
 | `cmd_vel_topic` | `/cmd_vel` | 速度输出（`TwistStamped`） |
 
-> **bringup 会覆盖速度**：`mapping_backend:=slam_toolbox` 时传
-> `0.15 / 0.50`（和 TB4 odom_grid 相同）；TB3 的 odom_grid 传 `0.30 / 0.90`。
-> TB4 另外把 `slow_distance` 缩到 0.60 m，避免在门洞里长期处于减速区。
+> **bringup 会覆盖速度**：TB4 统一传 `0.15 / 0.50`，并把
+> `slow_distance` 缩到 0.60 m，避免在门洞里长期处于减速区。
 
 内部固定行为（不是参数）：
 
@@ -212,17 +201,54 @@
 
 ---
 
-## 7. Launch 参数（`sim_turtlebot4.launch.py` / `sim.launch.py` / `bringup.launch.py`）
+## 6.1 AMCL（静态地图定位，`localization.launch.py`）
+
+配置文件：[config/amcl.yaml](../src/my_robot_bringup/config/amcl.yaml)。
+用于“保存 PGM/YAML 地图后，加载地图做定位”的流程，配合 `nav2 map_server`。
+
+| 参数 | 值 | 说明 |
+|---|---|---|
+| `base_frame_id` / `odom_frame_id` / `global_frame_id` | `base_link` / `odom` / `map` | nav2_amcl 的参数名是 `*_frame_id` |
+| `laser_model_type` | `likelihood_field` | 只用占据格建距离场，不匹配自由/未知点 |
+| `max_beams` | `60` | 每帧使用的光束数（不是 `laser_max_beams`） |
+| `sigma_hit` | `0.15` | 命中高斯标准差（不是 `laser_sigma_hit`） |
+| `z_hit` / `z_rand` | `0.5` / `0.5` | 命中/随机噪声权重 |
+| `laser_likelihood_max_dist` | `1.0` | 距离场最大距离（默认 2.0） |
+| `update_min_d` / `update_min_a` | `0.10` / `0.10` | 位移/转角超过该值就更新 |
+| `max_particles` / `min_particles` | `3000` / `1000` | 粒子数 |
+| `tf_broadcast` | `true` | 由 AMCL 发布 `map→odom` |
+
+启动（自动起 map_server + AMCL 并激活）：
+
+```bash
+ros2 launch my_robot_bringup localization.launch.py \
+  map_file:=$PWD/maps/room_map_1126.yaml
+```
+
+- 机器人不在出生点时：`set_initial_pose:=false` 后在 RViz 点 2D Pose Estimate，
+  或传 `initial_x:=... initial_y:=... initial_yaw:=...`；
+- 不要同时跑 slam_toolbox、静态 `map→odom` 或第二个 map_server；
+- 真机把 `use_sim_time:=false`。
+
+---
+
+## 7. Launch 参数（`sim_turtlebot4.launch.py` / `bringup.launch.py`）
 
 | 参数 | 默认 | 说明 |
 |---|---|---|
-| `robot` | `turtlebot4_lite` | `turtlebot4_lite` / `turtlebot3` |
 | `tb4_model` | `lite` | `lite` / `standard` |
 | `world` | `worlds/room_world.world` | 10 m × 8 m 四室 + 走廊 |
-| `model` | 环境变量 `TURTLEBOT3_MODEL`，否则 `burger` | TurtleBot3 型号（仅回退时生效） |
 | `headless` | `false` | 只起 Gazebo server |
+| `gui_follow` | `true` | GUI 启动后自动 Follow `turtlebot4`，相机放在机器人上方 4 m；地图里实心墙较多时能直接看到机器人。仅非 `headless` 生效；`false` 恢复自由视角 |
 | `rviz` | `false` | 启动 RViz2 |
-| `software_rendering` | `true` | 只对 TB3 生效；TB4 不要开（会段错误） |
+
+> 非 `headless` 时，GUI 会等机器人 spawn 完成（约 9 s）后再启动，避免 Entity
+> tree 漏掉后创建的 `turtlebot4`；14 s 时自动 Follow。已启动的仿真不会热更新
+> 这个行为，需要重启。
+| `real_time_factor` | `2.0` | 仿真速度倍率。launch 会把 world 复制到 `/tmp` 并改写 `<real_time_factor>`；`1.0` 为实时，本机实测 2.0 可稳定跑到约 1.8–2.0 RTF |
+| `software_rendering` | `false` | `true` 时强制 Mesa 软件渲染（llvmpipe）；默认走 WSL d3d12 硬件渲染（作用于 GUI/RViz） |
+| `gpu_adapter` | `NVIDIA` | WSL d3d12 使用的显卡名（`MESA_D3D12_DEFAULT_ADAPTER_NAME`）；可改 `AMD`，留空由 Mesa 选默认 |
+| `lidar_source` | `raycast` | `raycast`=静态 world CPU 射线投射；`native`=gz 原生 gpu_lidar，支持动态障碍 |
 | `explore` | `false` | 启动前沿自动探索 |
 | `mapping_backend` | `odom_grid` | 建图后端 |
 | `slam_params_file` | `config/slam_toolbox.yaml` | slam 参数文件 |
@@ -242,7 +268,6 @@
   ```bash
   # 终端 1：只起 TB4 仿真
   ros2 launch my_robot_bringup sim_turtlebot4.launch.py headless:=true
-  # （TurtleBot3 回退：ros2 launch my_robot_bringup sim.launch.py headless:=true）
 
   # 终端 2：主节点，参数作用于进程内所有节点
   ros2 run my_robot_project main_node --ros-args \
@@ -259,10 +284,9 @@
   ./sim.sh mapping_backend:=slam_toolbox rviz:=true      # slam_toolbox
   ```
 
-- TB3 激光模型改 `models/turtlebot3_burger/model.sdf`、TB4 改
-  `urdf/*.urdf.xacro` 或 `scripts/tb4_urdf.py` 后，需要
+- TB4 模型改 `urdf/*.urdf.xacro` 或 `scripts/tb4_urdf.py` 后，需要
   `colcon build --symlink-install --packages-select my_robot_bringup` 并重启
-  （TB4 的 URDF 由 `robot_state_publisher` 在每次 launch 时重新生成）。
+  （URDF 由 `robot_state_publisher` 在每次 launch 时重新生成）。
 
 ---
 

@@ -2,7 +2,7 @@
 
 ROS 2 Jazzy + Gazebo Sim（Harmonic）的室内机器人工作空间。当前实现：
 
-- 仿真环境、TurtleBot4 Lite（默认）/ TurtleBot3（回退）模型、传感器接收
+- 仿真环境、TurtleBot4 Lite 模型、传感器接收
 - 可插拔建图后端：自研占据栅格（`odom_grid`）、外部 `slam_toolbox`、自研 SLAM 占位
 - 自研栅格导航（A* + 路径跟踪 + 激光安全/脱困）
 - 前沿自动探索
@@ -27,7 +27,7 @@ my_robot_project/              # 顶层可执行 main_node：组装并 spin 各�
 │   └── my_robot_msgs
 └── my_robot_msgs/             # 消息包（目前只有 MyCustomMessage 占位）
 
-my_robot_bringup/              # 纯运行时资源包：world/models/launch/config/rviz/scripts
+my_robot_bringup/              # 纯运行时资源包：world/launch/config/rviz/scripts
 ```
 
 | 包 | 作用 | 关键依赖 |
@@ -38,7 +38,7 @@ my_robot_bringup/              # 纯运行时资源包：world/models/launch/con
 | `navigation_lib` | `NavigationModule`（A* + 跟踪 + 安全）、`frontier_explorer` 可执行文件 | `tf2_ros`、`nav_msgs`、`visualization_msgs` |
 | `robot_control_lib` | 控制占位，当前 `main.cpp` 未启用 | `std_msgs`、`my_robot_msgs` |
 | `my_robot_msgs` | 消息生成包；目前只有 `MyCustomMessage.msg` | `rosidl_default_generators` |
-| `my_robot_bringup` | Gazebo world、模型、launch、桥接/RViz/slam 配置、辅助脚本 | 运行时依赖 TurtleBot4 / TurtleBot3 / ros_gz / slam_toolbox |
+| `my_robot_bringup` | Gazebo world、模型、launch、桥接/RViz/slam 配置、辅助脚本 | 运行时依赖 TurtleBot4 / ros_gz / slam_toolbox |
 
 > `my_robot_bringup` 在 `package.xml` 里 `exec_depend` 了 `my_robot_project`。
 > `make.sh lib` 因此会跳过 bringup。
@@ -79,18 +79,21 @@ my_robot_bringup/              # 纯运行时资源包：world/models/launch/con
 ### 3.1 传感器与桥接
 
 ```
-TB4: world + /sim_ground_truth_pose ──world_lidar(CPU 射线投射)──▶ /scan
-TB3: Gazebo 雷达 ──ros_gz_bridge─────────────────────────────────▶ /scan
+TB4: world + /sim_ground_truth_pose ──world_lidar(CPU 射线投射)──▶ /scan   (lidar_source=raycast)
+     world ──gz gpu_lidar──▶ /scan_raw ──scan_filter──▶ /scan              (lidar_source=native)
      /odom /imu /clock /tf /joint_states ─────────────────────────▶ SensorNode 缓存最新帧
 ```
 
-- `/cmd_vel` 类型是 **`geometry_msgs/msg/TwistStamped`**（TB4 与 Jazzy 版 TB3 都是）。
-  TB4 由 `motion_control` 转发给 `diff_drive_controller`；TB3 经桥接转成
-  `gz.msgs.Twist` 驱动 DiffDrive。
-- TB4 Lite：RPLIDAR A1M8，**12 m / 10 Hz / 640 点**，`/odom`、`/tf`、
+- OAK-D `rgbd_camera` 的 `points` 点坐标在 **`oakd_rgb_camera_frame`**
+  （x 前 / y 左 / z 上），而 `image_raw` / `depth` / `camera_info` 在
+  **`oakd_rgb_camera_optical_frame`**（x 右 / y 下 / z 前）。Gazebo 默认把
+  points 的 header 也写成 optical frame，RViz 会多转 90°；launch 用单独的
+  `oakd_points_bridge` + `override_frame_id` 修正 points 的 frame_id。
+- `/cmd_vel` 类型是 **`geometry_msgs/msg/TwistStamped`**。
+  TB4 由 `motion_control` 转发给 `diff_drive_controller`。
+- TB4 Lite：RPLIDAR A1M8，**12 m / 10 Hz / 720 点**，`/odom`、`/tf`、
   `/joint_states` 由 `diff_drive_controller` / `joint_state_broadcaster` 直接发布；
   `/imu` 由 gz 桥接补上。`SensorNode` 会丢弃全 inf/全 range_min 的坏帧。
-- TB3（回退）：自定义 burger 模型，激光 **12 m / 10 Hz**，360 点。
 
 ### 3.2 建图
 
@@ -174,7 +177,9 @@ class MappingBackend {
 
 ### `sim_turtlebot4.launch.py`（TB4 仿真，默认）
 
-1. `gz sim -r -s`（headless 时只起 server；`headless:=false` 再起 GUI）
+1. `gz sim -r -s`（headless 时只起 server；`headless:=false` 时等机器人
+   spawn 完成、约 9 s 后再起 GUI，保证 Entity tree 初始就包含 `turtlebot4`；
+   14 s 时自动 Follow 机器人）
 2. 自定义 `robot_state_publisher`（由 `scripts/tb4_urdf.py` 生成裁剪后的 TB4 URDF）
 3. 时钟桥 + `/imu` 桥；`world_lidar.py` 用 world 几何 + 真值位姿在 CPU 上
    生成 `/scan`；`create3_ros_gz_bridge.launch.py` 桥接底盘话题
@@ -183,27 +188,18 @@ class MappingBackend {
    和 `create3_gz_nodes.launch.py`（`sensors_node` / 位姿转发）
 6. 可选 RViz2
 
-TB4 模型适配（去掉 OAK-D、去掉全部 gpu_lidar、去重 Sensors 系统）集中在
+TB4 模型适配（保留 OAK-D、去掉全部 gpu_lidar、去重 Sensors 系统）集中在
 `scripts/tb4_urdf.py`。激光由 `scripts/world_lidar.py` 用 world 静态 box 几何
-+ `/sim_ground_truth_pose` 做 CPU 2D 射线投射，不再依赖 gz 的 Ogre 渲染。
-`LIBGL_ALWAYS_SOFTWARE=1` 只给 gz GUI / RViz 两个显示进程单独设置。
-
-### `sim.launch.py`（TurtleBot3 回退仿真）
-
-1. `gz sim -r -s`（headless 时只起 server；`headless:=false` 再起 GUI）
-2. `robot_state_publisher`
-3. `ros_gz_bridge`（`config/bridge.yaml`）
-4. 3 s 后 `ros_gz_sim create` 生成机器人
-5. 可选 RViz2
-
-模型选择：优先 `my_robot_bringup/models/turtlebot3_<model>/model.sdf`，
-没有则回退系统 `turtlebot3_gazebo`。本仓库提供了 12 m / 10 Hz 的 burger 模型。
++ `/sim_ground_truth_pose` 做 CPU 2D 射线投射；OAK-D `rgbd_camera` 由 gz
+Sensors 渲染，经 `sim_turtlebot4.launch.py` 的 `oakd_camera_bridge` 桥接到
+`/oakd/rgb/preview/*`。gz server 因此也带 d3d12 环境；gz GUI / RViz 的
+`software_rendering` 单独控制（`true` 时 `LIBGL_ALWAYS_SOFTWARE=1`）。
 
 ### `bringup.launch.py`（仿真 + 主节点 + 可选探索/SLAM）
 
-- 按 `robot` 参数包含 `sim_turtlebot4.launch.py`（默认）或 `sim.launch.py`
-- 启动 `main_node`，传 `mapping_backend`、`use_sim_time`，以及在 SLAM 模式下
-  更低的 `max_linear_speed=0.15`、`max_angular_speed=0.5`
+- 包含 `sim_turtlebot4.launch.py`
+- 启动 `main_node`，传 `mapping_backend`、`use_sim_time`，以及
+  `max_linear_speed=0.15`、`max_angular_speed=0.5`
 - `slam_toolbox` 模式下：
   1. `wait_for_scan.py` 等到第一帧 `/scan` 退出
   2. 等 5 s 后启动 `slam_toolbox/online_async_launch.py`（`autostart:=false`）
@@ -216,13 +212,15 @@ TB4 模型适配（去掉 OAK-D、去掉全部 gpu_lidar、去重 Sensors 系统
 
 | 参数 | 默认 | 说明 |
 |---|---|---|
-| `robot` | `turtlebot4_lite` | `turtlebot4_lite` / `turtlebot3` |
 | `tb4_model` | `lite` | `lite` / `standard` |
 | `world` | `worlds/room_world.world` | 10 m × 8 m 四室 + 走廊 |
-| `model` | 环境变量或 `burger` | TurtleBot3 型号（`robot:=turtlebot3` 时生效） |
 | `headless` | `false` | 只起 Gazebo server |
+| `gui_follow` | `true` | GUI 启动后自动 Follow `turtlebot4`，相机置于机器人上方 4 m；地图实心墙多时避免“看不到机器人” |
 | `rviz` | `false` | 启动 RViz2 |
-| `software_rendering` | `true` | 只对 TB3 生效；TB4 不要强制软件渲染（会段错误） |
+| `real_time_factor` | `2.0` | 仿真速度倍率；launch 复制 world 到 `/tmp` 后改写 |
+| `software_rendering` | `false` | `true` 时强制软件渲染；默认走 WSL d3d12 硬件渲染 |
+| `gpu_adapter` | `NVIDIA` | WSL d3d12 显卡名（`MESA_D3D12_DEFAULT_ADAPTER_NAME`），可改 `AMD` 或留空 |
+| `lidar_source` | `raycast` | `raycast`=静态 world CPU 射线投射；`native`=gz 原生 gpu_lidar，支持动态障碍 |
 | `explore` | `false` | 前沿自动探索 |
 | `mapping_backend` | `odom_grid` | `odom_grid` / `slam_toolbox` / `custom_slam` |
 | `slam_params_file` | `config/slam_toolbox.yaml` | slam_toolbox 参数 |
@@ -301,11 +299,10 @@ my_robot/
     │   └── src/{navigation.cpp, frontier_explorer.cpp}
     ├── my_robot_project/src/main.cpp
     └── my_robot_bringup/
-        ├── launch/{sim_turtlebot4.launch.py, sim.launch.py, bringup.launch.py}
+        ├── launch/{sim_turtlebot4.launch.py, bringup.launch.py, localization.launch.py}
         ├── worlds/room_world.world
         ├── urdf/turtlebot4_{lite,standard}_nocam.urdf.xacro   # TB4 模型副本
-        ├── models/turtlebot3_burger/{model.sdf, model.config}   # TB3 回退
-        ├── config/{bridge.yaml, slam_toolbox.yaml}
+        ├── config/{amcl.yaml, slam_toolbox.yaml}
         ├── rviz/my_robot.rviz
         └── scripts/{wait_for_scan.py, activate_node.sh, tb4_urdf.py, world_lidar.py, scan_filter.py}
 ```
