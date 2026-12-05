@@ -1,0 +1,493 @@
+<?xml version="1.0" ?>
+<!--
+  由 scripts/map_to_world.py 从 room_map_1126.pgm 生成。
+  栅格：201 x 161
+  分辨率：0.05 m/cell
+  原点：(-1.515, -6.01)
+  map(0,0) 对应 world：(-3.5, 2.0)
+  墙：19 个 box，高 1.5 m
+  生成后可以在本文件上继续手工精修。
+-->
+<sdf version="1.8">
+  <world name="room_world_from_map">
+
+    <scene>
+      <ambient>0.6 0.6 0.6 1</ambient>
+      <background>0.75 0.75 0.8 1</background>
+      <shadows>false</shadows>
+    </scene>
+
+    <physics name="default_physics" default="1" type="ode">
+      <max_step_size>0.001</max_step_size>
+      <real_time_factor>1.0</real_time_factor>
+      <real_time_update_rate>1000</real_time_update_rate>
+    </physics>
+
+    <plugin filename="gz-sim-physics-system" name="gz::sim::systems::Physics"/>
+    <plugin filename="gz-sim-user-commands-system" name="gz::sim::systems::UserCommands"/>
+    <plugin filename="gz-sim-scene-broadcaster-system" name="gz::sim::systems::SceneBroadcaster"/>
+    <plugin filename="gz-sim-sensors-system" name="gz::sim::systems::Sensors">
+      <render_engine>ogre2</render_engine>
+    </plugin>
+    <plugin filename="gz-sim-imu-system" name="gz::sim::systems::Imu"/>
+
+    <light type="directional" name="sun">
+      <cast_shadows>false</cast_shadows>
+      <pose>0 0 10 0 0 0</pose>
+      <diffuse>0.9 0.9 0.9 1</diffuse>
+      <specular>0.2 0.2 0.2 1</specular>
+      <attenuation>
+        <range>1000</range>
+        <constant>0.9</constant>
+        <linear>0.01</linear>
+        <quadratic>0.001</quadratic>
+      </attenuation>
+      <direction>-0.5 0.1 -0.9</direction>
+    </light>
+
+    <!-- 地面 -->
+    <model name="ground_plane">
+      <static>true</static>
+      <link name="link">
+        <collision name="collision">
+          <geometry>
+            <plane><normal>0 0 1</normal><size>30 30</size></plane>
+          </geometry>
+          <surface>
+            <friction>
+              <ode><mu>100</mu><mu2>50</mu2></ode>
+            </friction>
+          </surface>
+        </collision>
+        <visual name="visual">
+          <geometry>
+            <plane><normal>0 0 1</normal><size>30 30</size></plane>
+          </geometry>
+          <material>
+            <ambient>0.8 0.8 0.8 1</ambient>
+            <diffuse>0.8 0.8 0.8 1</diffuse>
+          </material>
+        </visual>
+      </link>
+    </model>
+
+    <!-- wall 0: x[-4.965, 4.985] y[3.915, 4.015] -->
+    <model name="wall_0000">
+      <static>true</static>
+      <pose>0.0100 3.9650 0.7500 0 0 0</pose>
+      <link name="link">
+        <collision name="collision">
+          <geometry>
+            <box><size>9.9500 0.1000 1.5000</size></box>
+          </geometry>
+        </collision>
+        <visual name="visual">
+          <geometry>
+            <box><size>9.9500 0.1000 1.5000</size></box>
+          </geometry>
+          <material>
+            <ambient>0.85 0.84 0.80 1</ambient>
+            <diffuse>0.85 0.84 0.80 1</diffuse>
+          </material>
+        </visual>
+      </link>
+    </model>
+
+    <!-- wall 1: x[-0.065, 0.185] y[3.040, 3.940] -->
+    <model name="wall_0001">
+      <static>true</static>
+      <pose>0.0600 3.4900 0.7500 0 0 0</pose>
+      <link name="link">
+        <collision name="collision">
+          <geometry>
+            <box><size>0.2500 0.9000 1.5000</size></box>
+          </geometry>
+        </collision>
+        <visual name="visual">
+          <geometry>
+            <box><size>0.2500 0.9000 1.5000</size></box>
+          </geometry>
+          <material>
+            <ambient>0.85 0.84 0.80 1</ambient>
+            <diffuse>0.85 0.84 0.80 1</diffuse>
+          </material>
+        </visual>
+      </link>
+    </model>
+
+    <!-- wall 2: x[-0.065, 0.135] y[2.965, 3.065] -->
+    <model name="wall_0002">
+      <static>true</static>
+      <pose>0.0350 3.0150 0.7500 0 0 0</pose>
+      <link name="link">
+        <collision name="collision">
+          <geometry>
+            <box><size>0.2000 0.1000 1.5000</size></box>
+          </geometry>
+        </collision>
+        <visual name="visual">
+          <geometry>
+            <box><size>0.2000 0.1000 1.5000</size></box>
+          </geometry>
+          <material>
+            <ambient>0.85 0.84 0.80 1</ambient>
+            <diffuse>0.85 0.84 0.80 1</diffuse>
+          </material>
+        </visual>
+      </link>
+    </model>
+
+    <!-- wall 3: x[-4.990, -4.890] y[0.140, 3.940] -->
+    <model name="wall_0003">
+      <static>true</static>
+      <pose>-4.9400 2.0400 0.7500 0 0 0</pose>
+      <link name="link">
+        <collision name="collision">
+          <geometry>
+            <box><size>0.1000 3.8000 1.5000</size></box>
+          </geometry>
+        </collision>
+        <visual name="visual">
+          <geometry>
+            <box><size>0.1000 3.8000 1.5000</size></box>
+          </geometry>
+          <material>
+            <ambient>0.85 0.84 0.80 1</ambient>
+            <diffuse>0.85 0.84 0.80 1</diffuse>
+          </material>
+        </visual>
+      </link>
+    </model>
+
+    <!-- wall 4: x[4.910, 5.010] y[0.140, 3.940] -->
+    <model name="wall_0004">
+      <static>true</static>
+      <pose>4.9600 2.0400 0.7500 0 0 0</pose>
+      <link name="link">
+        <collision name="collision">
+          <geometry>
+            <box><size>0.1000 3.8000 1.5000</size></box>
+          </geometry>
+        </collision>
+        <visual name="visual">
+          <geometry>
+            <box><size>0.1000 3.8000 1.5000</size></box>
+          </geometry>
+          <material>
+            <ambient>0.85 0.84 0.80 1</ambient>
+            <diffuse>0.85 0.84 0.80 1</diffuse>
+          </material>
+        </visual>
+      </link>
+    </model>
+
+    <!-- wall 5: x[-0.065, 0.185] y[0.140, 2.040] -->
+    <model name="wall_0005">
+      <static>true</static>
+      <pose>0.0600 1.0900 0.7500 0 0 0</pose>
+      <link name="link">
+        <collision name="collision">
+          <geometry>
+            <box><size>0.2500 1.9000 1.5000</size></box>
+          </geometry>
+        </collision>
+        <visual name="visual">
+          <geometry>
+            <box><size>0.2500 1.9000 1.5000</size></box>
+          </geometry>
+          <material>
+            <ambient>0.85 0.84 0.80 1</ambient>
+            <diffuse>0.85 0.84 0.80 1</diffuse>
+          </material>
+        </visual>
+      </link>
+    </model>
+
+    <!-- wall 6: x[-2.515, 2.585] y[-0.060, 0.140] -->
+    <model name="wall_0006">
+      <static>true</static>
+      <pose>0.0350 0.0400 0.7500 0 0 0</pose>
+      <link name="link">
+        <collision name="collision">
+          <geometry>
+            <box><size>5.1000 0.2000 1.5000</size></box>
+          </geometry>
+        </collision>
+        <visual name="visual">
+          <geometry>
+            <box><size>5.1000 0.2000 1.5000</size></box>
+          </geometry>
+          <material>
+            <ambient>0.85 0.84 0.80 1</ambient>
+            <diffuse>0.85 0.84 0.80 1</diffuse>
+          </material>
+        </visual>
+      </link>
+    </model>
+
+    <!-- wall 7: x[3.535, 4.985] y[-0.060, 0.140] -->
+    <model name="wall_0007">
+      <static>true</static>
+      <pose>4.2600 0.0400 0.7500 0 0 0</pose>
+      <link name="link">
+        <collision name="collision">
+          <geometry>
+            <box><size>1.4500 0.2000 1.5000</size></box>
+          </geometry>
+        </collision>
+        <visual name="visual">
+          <geometry>
+            <box><size>1.4500 0.2000 1.5000</size></box>
+          </geometry>
+          <material>
+            <ambient>0.85 0.84 0.80 1</ambient>
+            <diffuse>0.85 0.84 0.80 1</diffuse>
+          </material>
+        </visual>
+      </link>
+    </model>
+
+    <!-- wall 8: x[-4.965, -3.465] y[-0.060, 0.140] -->
+    <model name="wall_0008">
+      <static>true</static>
+      <pose>-4.2150 0.0400 0.7500 0 0 0</pose>
+      <link name="link">
+        <collision name="collision">
+          <geometry>
+            <box><size>1.5000 0.2000 1.5000</size></box>
+          </geometry>
+        </collision>
+        <visual name="visual">
+          <geometry>
+            <box><size>1.5000 0.2000 1.5000</size></box>
+          </geometry>
+          <material>
+            <ambient>0.85 0.84 0.80 1</ambient>
+            <diffuse>0.85 0.84 0.80 1</diffuse>
+          </material>
+        </visual>
+      </link>
+    </model>
+
+    <!-- wall 9: x[-4.990, -4.890] y[-0.860, -0.060] -->
+    <model name="wall_0009">
+      <static>true</static>
+      <pose>-4.9400 -0.4600 0.7500 0 0 0</pose>
+      <link name="link">
+        <collision name="collision">
+          <geometry>
+            <box><size>0.1000 0.8000 1.5000</size></box>
+          </geometry>
+        </collision>
+        <visual name="visual">
+          <geometry>
+            <box><size>0.1000 0.8000 1.5000</size></box>
+          </geometry>
+          <material>
+            <ambient>0.85 0.84 0.80 1</ambient>
+            <diffuse>0.85 0.84 0.80 1</diffuse>
+          </material>
+        </visual>
+      </link>
+    </model>
+
+    <!-- wall 10: x[4.910, 5.010] y[-0.860, -0.060] -->
+    <model name="wall_0010">
+      <static>true</static>
+      <pose>4.9600 -0.4600 0.7500 0 0 0</pose>
+      <link name="link">
+        <collision name="collision">
+          <geometry>
+            <box><size>0.1000 0.8000 1.5000</size></box>
+          </geometry>
+        </collision>
+        <visual name="visual">
+          <geometry>
+            <box><size>0.1000 0.8000 1.5000</size></box>
+          </geometry>
+          <material>
+            <ambient>0.85 0.84 0.80 1</ambient>
+            <diffuse>0.85 0.84 0.80 1</diffuse>
+          </material>
+        </visual>
+      </link>
+    </model>
+
+    <!-- wall 11: x[1.985, 4.985] y[-1.060, -0.860] -->
+    <model name="wall_0011">
+      <static>true</static>
+      <pose>3.4850 -0.9600 0.7500 0 0 0</pose>
+      <link name="link">
+        <collision name="collision">
+          <geometry>
+            <box><size>3.0000 0.2000 1.5000</size></box>
+          </geometry>
+        </collision>
+        <visual name="visual">
+          <geometry>
+            <box><size>3.0000 0.2000 1.5000</size></box>
+          </geometry>
+          <material>
+            <ambient>0.85 0.84 0.80 1</ambient>
+            <diffuse>0.85 0.84 0.80 1</diffuse>
+          </material>
+        </visual>
+      </link>
+    </model>
+
+    <!-- wall 12: x[-4.965, -1.915] y[-1.060, -0.860] -->
+    <model name="wall_0012">
+      <static>true</static>
+      <pose>-3.4400 -0.9600 0.7500 0 0 0</pose>
+      <link name="link">
+        <collision name="collision">
+          <geometry>
+            <box><size>3.0500 0.2000 1.5000</size></box>
+          </geometry>
+        </collision>
+        <visual name="visual">
+          <geometry>
+            <box><size>3.0500 0.2000 1.5000</size></box>
+          </geometry>
+          <material>
+            <ambient>0.85 0.84 0.80 1</ambient>
+            <diffuse>0.85 0.84 0.80 1</diffuse>
+          </material>
+        </visual>
+      </link>
+    </model>
+
+    <!-- wall 13: x[-1.015, 1.085] y[-1.060, -0.860] -->
+    <model name="wall_0013">
+      <static>true</static>
+      <pose>0.0350 -0.9600 0.7500 0 0 0</pose>
+      <link name="link">
+        <collision name="collision">
+          <geometry>
+            <box><size>2.1000 0.2000 1.5000</size></box>
+          </geometry>
+        </collision>
+        <visual name="visual">
+          <geometry>
+            <box><size>2.1000 0.2000 1.5000</size></box>
+          </geometry>
+          <material>
+            <ambient>0.85 0.84 0.80 1</ambient>
+            <diffuse>0.85 0.84 0.80 1</diffuse>
+          </material>
+        </visual>
+      </link>
+    </model>
+
+    <!-- wall 14: x[-0.065, 0.135] y[-1.510, -1.060] -->
+    <model name="wall_0014">
+      <static>true</static>
+      <pose>0.0350 -1.2850 0.7500 0 0 0</pose>
+      <link name="link">
+        <collision name="collision">
+          <geometry>
+            <box><size>0.2000 0.4500 1.5000</size></box>
+          </geometry>
+        </collision>
+        <visual name="visual">
+          <geometry>
+            <box><size>0.2000 0.4500 1.5000</size></box>
+          </geometry>
+          <material>
+            <ambient>0.85 0.84 0.80 1</ambient>
+            <diffuse>0.85 0.84 0.80 1</diffuse>
+          </material>
+        </visual>
+      </link>
+    </model>
+
+    <!-- wall 15: x[-4.990, -4.890] y[-3.910, -1.060] -->
+    <model name="wall_0015">
+      <static>true</static>
+      <pose>-4.9400 -2.4850 0.7500 0 0 0</pose>
+      <link name="link">
+        <collision name="collision">
+          <geometry>
+            <box><size>0.1000 2.8500 1.5000</size></box>
+          </geometry>
+        </collision>
+        <visual name="visual">
+          <geometry>
+            <box><size>0.1000 2.8500 1.5000</size></box>
+          </geometry>
+          <material>
+            <ambient>0.85 0.84 0.80 1</ambient>
+            <diffuse>0.85 0.84 0.80 1</diffuse>
+          </material>
+        </visual>
+      </link>
+    </model>
+
+    <!-- wall 16: x[4.910, 5.010] y[-3.910, -1.060] -->
+    <model name="wall_0016">
+      <static>true</static>
+      <pose>4.9600 -2.4850 0.7500 0 0 0</pose>
+      <link name="link">
+        <collision name="collision">
+          <geometry>
+            <box><size>0.1000 2.8500 1.5000</size></box>
+          </geometry>
+        </collision>
+        <visual name="visual">
+          <geometry>
+            <box><size>0.1000 2.8500 1.5000</size></box>
+          </geometry>
+          <material>
+            <ambient>0.85 0.84 0.80 1</ambient>
+            <diffuse>0.85 0.84 0.80 1</diffuse>
+          </material>
+        </visual>
+      </link>
+    </model>
+
+    <!-- wall 17: x[-0.065, 0.135] y[-3.910, -2.460] -->
+    <model name="wall_0017">
+      <static>true</static>
+      <pose>0.0350 -3.1850 0.7500 0 0 0</pose>
+      <link name="link">
+        <collision name="collision">
+          <geometry>
+            <box><size>0.2000 1.4500 1.5000</size></box>
+          </geometry>
+        </collision>
+        <visual name="visual">
+          <geometry>
+            <box><size>0.2000 1.4500 1.5000</size></box>
+          </geometry>
+          <material>
+            <ambient>0.85 0.84 0.80 1</ambient>
+            <diffuse>0.85 0.84 0.80 1</diffuse>
+          </material>
+        </visual>
+      </link>
+    </model>
+
+    <!-- wall 18: x[-4.965, 4.985] y[-3.985, -3.885] -->
+    <model name="wall_0018">
+      <static>true</static>
+      <pose>0.0100 -3.9350 0.7500 0 0 0</pose>
+      <link name="link">
+        <collision name="collision">
+          <geometry>
+            <box><size>9.9500 0.1000 1.5000</size></box>
+          </geometry>
+        </collision>
+        <visual name="visual">
+          <geometry>
+            <box><size>9.9500 0.1000 1.5000</size></box>
+          </geometry>
+          <material>
+            <ambient>0.85 0.84 0.80 1</ambient>
+            <diffuse>0.85 0.84 0.80 1</diffuse>
+          </material>
+        </visual>
+      </link>
+    </model>
+
+  </world>
+</sdf>

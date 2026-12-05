@@ -19,6 +19,7 @@ install(PROGRAMS
   scripts/tb4_urdf.py
   scripts/scan_filter.py
   scripts/world_lidar.py
+  scripts/map_to_world.py
   DESTINATION share/${PROJECT_NAME}/scripts
 )
 

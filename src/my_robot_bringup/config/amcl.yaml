@@ -1,0 +1,62 @@
+# AMCL 静态地图定位参数（配合 localization.launch.py 使用）
+#
+# 和默认值相比主要改了：
+#   - max_beams 60：每帧多取一些光束，5 m 处约 1° 航向误差更稳（默认也是 60）
+#   - update_min_d/a 0.25/0.20 -> 0.10/0.10：移动/转向 10 cm / 0.1 rad 就更新
+#   - sigma_hit 0.20 -> 0.15：缩小命中高斯，贴合 5 cm 栅格
+#   - laser_likelihood_max_dist 2.0 -> 1.0：距离场只看 1 m 内，减少远处模糊匹配
+#   - max_particles 2000 -> 3000 / min_particles 500 -> 1000：四房间相似环境更稳
+#
+# 算法是 likelihood_field：只用占据格建距离场，不匹配自由点/未知点。
+amcl:
+  ros__parameters:
+    use_sim_time: true
+    base_frame_id: base_link
+    odom_frame_id: odom
+    global_frame_id: map
+    scan_topic: /scan
+    map_topic: /map
+
+    tf_broadcast: true
+    transform_tolerance: 0.5
+    robot_model_type: nav2_amcl::DifferentialMotionModel
+
+    # 激光似然场。注意 nav2_amcl 的参数名是 max_beams / sigma_hit / z_hit，
+    # 不是 ROS1 风格的 laser_max_beams / laser_sigma_hit。
+    laser_model_type: likelihood_field
+    laser_min_range: -1.0      # -1 表示使用 LaserScan 自己的 range_min
+    laser_max_range: -1.0      # -1 表示使用 LaserScan 自己的 range_max
+    max_beams: 60
+    z_hit: 0.5
+    z_rand: 0.5
+    z_short: 0.1
+    z_max: 0.05
+    lambda_short: 0.1
+    sigma_hit: 0.15
+    laser_likelihood_max_dist: 1.0
+
+    # 更新策略：比默认更频繁，避免导航中定位滞后
+    update_min_d: 0.10
+    update_min_a: 0.10
+    resample_interval: 1
+
+    # 粒子数（16 线程 CPU 足够）
+    max_particles: 3000
+    min_particles: 1000
+    pf_err: 0.05
+    pf_z: 0.99
+    recovery_alpha_slow: 0.001
+    recovery_alpha_fast: 0.1
+
+    # 差速运动模型噪声（仿真/真机默认值）
+    alpha1: 0.2
+    alpha2: 0.2
+    alpha3: 0.2
+    alpha4: 0.2
+    alpha5: 0.2
+
+    # 初始位姿由 launch 参数覆盖；直接跑本配置时在 RViz 里点 2D Pose Estimate
+    set_initial_pose: false
+    always_reset_initial_pose: false
+    first_map_only: false
+    save_pose_rate: 0.5

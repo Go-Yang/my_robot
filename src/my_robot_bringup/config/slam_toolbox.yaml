@@ -1,4 +1,4 @@
-# slam_toolbox 在线异步建图参数（TurtleBot3 burger + 四室环境）
+# slam_toolbox 在线异步建图参数（TurtleBot 4 Lite + 四室环境）
 #
 # 由 my_robot_bringup/launch/bringup.launch.py 在 mapping_backend:=slam_toolbox 时加载。
 # use_sim_time 由 launch 传入。
@@ -22,7 +22,7 @@ slam_toolbox:
     mode: mapping
     use_map_saver: true
 
-    # 运行参数（针对 5 Hz、3.5 m 量程的 TurtleBot3 激光）
+    # 运行参数（针对 TB4 的 10 Hz、12 m 量程合成激光）
     debug_logging: false
     throttle_scans: 1
     transform_publish_period: 0.02
