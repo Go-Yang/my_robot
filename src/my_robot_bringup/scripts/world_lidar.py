@@ -135,6 +135,25 @@ def _ray_box(ox, oy, dx, dy, box):
     return tmin if tmin > 0.0 else tmax
 
 
+def _build_grid(boxes, cell_size):
+    """把 box 按 AABB 登记到均匀网格，射线只测经过格子里的 box。"""
+    grid = {}
+    for index, box in enumerate(boxes):
+        cx, cy, hx, hy, yaw, _, _ = box
+        c = abs(math.cos(yaw))
+        s = abs(math.sin(yaw))
+        ex = hx * c + hy * s
+        ey = hx * s + hy * c
+        ix0 = math.floor((cx - ex) / cell_size)
+        ix1 = math.floor((cx + ex) / cell_size)
+        iy0 = math.floor((cy - ey) / cell_size)
+        iy1 = math.floor((cy + ey) / cell_size)
+        for ix in range(ix0, ix1 + 1):
+            for iy in range(iy0, iy1 + 1):
+                grid.setdefault((ix, iy), []).append(index)
+    return grid
+
+
 class WorldLidar(Node):
     def __init__(self) -> None:
         super().__init__('world_lidar')
@@ -164,6 +183,10 @@ class WorldLidar(Node):
             if box[5] <= self.lidar_height <= box[6]:
                 self.boxes.append(box)
 
+        self.grid_cell = float(self.declare_parameter(
+            'grid_cell', 0.5).value)
+        self.grid = _build_grid(self.boxes, self.grid_cell)
+
         self.pose = None
         self.last_pose_stamp = None
 
@@ -185,8 +208,62 @@ class WorldLidar(Node):
             1.0 / max(self.rate, 1.0), self.publish_scan)
         self.get_logger().info(
             f'world_lidar: world={world_file}, boxes={len(self.boxes)}, '
+            f'grid_cells={len(self.grid)} (cell={self.grid_cell} m), '
             f'rays={self.num_rays}, rate={self.rate} Hz, '
             f'scan_topic={scan_topic}, frame={self.frame_id}')
+
+    def _cast_ray(self, x, y, dx, dy):
+        """网格 DDA：只测射线经过格子内的 box，返回最近距离。"""
+        cell = self.grid_cell
+        ix = math.floor(x / cell)
+        iy = math.floor(y / cell)
+        if dx > 0.0:
+            step_x = 1
+            t_max_x = ((ix + 1) * cell - x) / dx
+            t_delta_x = cell / dx
+        elif dx < 0.0:
+            step_x = -1
+            t_max_x = (ix * cell - x) / dx
+            t_delta_x = -cell / dx
+        else:
+            step_x = 0
+            t_max_x = math.inf
+            t_delta_x = math.inf
+        if dy > 0.0:
+            step_y = 1
+            t_max_y = ((iy + 1) * cell - y) / dy
+            t_delta_y = cell / dy
+        elif dy < 0.0:
+            step_y = -1
+            t_max_y = (iy * cell - y) / dy
+            t_delta_y = -cell / dy
+        else:
+            step_y = 0
+            t_max_y = math.inf
+            t_delta_y = math.inf
+
+        nearest = math.inf
+        t_entry = 0.0
+        tested = set()
+        while t_entry <= self.range_max and t_entry <= nearest:
+            for index in self.grid.get((ix, iy), ()):
+                if index in tested:
+                    continue
+                tested.add(index)
+                t = _ray_box(x, y, dx, dy, self.boxes[index])
+                if t is not None and 0.0 < t < nearest:
+                    nearest = t
+            if t_max_x < t_max_y:
+                t_entry = t_max_x
+                ix += step_x
+                t_max_x += t_delta_x
+            else:
+                t_entry = t_max_y
+                iy += step_y
+                t_max_y += t_delta_y
+            if step_x == 0 and step_y == 0:
+                break
+        return nearest
 
     def pose_callback(self, msg: Odometry) -> None:
         p = msg.pose.pose.position
@@ -217,11 +294,7 @@ class WorldLidar(Node):
         for i in range(self.num_rays):
             angle = yaw + i * scan.angle_increment
             dx, dy = math.cos(angle), math.sin(angle)
-            nearest = math.inf
-            for box in self.boxes:
-                t = _ray_box(x, y, dx, dy, box)
-                if t is not None and t < nearest:
-                    nearest = t
+            nearest = self._cast_ray(x, y, dx, dy)
             if nearest == math.inf:
                 ranges.append(math.inf)
             else:

@@ -26,55 +26,49 @@ from launch_ros.parameter_descriptions import ParameterValue
 
 def generate_launch_description():
     bringup_dir = get_package_share_directory('my_robot_bringup')
-    sim_launch = os.path.join(bringup_dir, 'launch', 'sim.launch.py')
     tb4_sim_launch = os.path.join(
         bringup_dir, 'launch', 'sim_turtlebot4.launch.py')
 
     use_sim_time = LaunchConfiguration('use_sim_time')
-    robot = LaunchConfiguration('robot')
-    model = LaunchConfiguration('model')
     tb4_model = LaunchConfiguration('tb4_model')
     world = LaunchConfiguration('world')
+    lidar_source = LaunchConfiguration('lidar_source')
+    real_time_factor = LaunchConfiguration('real_time_factor')
     headless = LaunchConfiguration('headless')
+    gui_follow = LaunchConfiguration('gui_follow')
     rviz = LaunchConfiguration('rviz')
     software_rendering = LaunchConfiguration('software_rendering')
+    gpu_adapter = LaunchConfiguration('gpu_adapter')
     explore = LaunchConfiguration('explore')
     mapping_backend = LaunchConfiguration('mapping_backend')
     slam_params_file = LaunchConfiguration('slam_params_file')
     x_pose = LaunchConfiguration('x_pose')
     y_pose = LaunchConfiguration('y_pose')
     yaw = LaunchConfiguration('yaw')
+    map_width = LaunchConfiguration('map_width')
+    map_height = LaunchConfiguration('map_height')
+    map_origin_x = LaunchConfiguration('map_origin_x')
+    map_origin_y = LaunchConfiguration('map_origin_y')
+    safety_distance = LaunchConfiguration('safety_distance')
+    slow_distance = LaunchConfiguration('slow_distance')
 
-    # 默认 TB4 Lite；robot:=turtlebot3 回退到原来的 TurtleBot3 仿真
+    # TurtleBot 4 Lite / Standard 仿真（只保留 TB4）
     sim_tb4 = IncludeLaunchDescription(
         PythonLaunchDescriptionSource(tb4_sim_launch),
         launch_arguments={
             'tb4_model': tb4_model,
             'world': world,
+            'lidar_source': lidar_source,
+            'real_time_factor': real_time_factor,
             'headless': headless,
-            'rviz': rviz,
-            'x_pose': x_pose,
-            'y_pose': y_pose,
-            'yaw': yaw,
-        }.items(),
-        condition=IfCondition(PythonExpression(
-            ["'", robot, "' == 'turtlebot4_lite'"])),
-    )
-
-    sim_tb3 = IncludeLaunchDescription(
-        PythonLaunchDescriptionSource(sim_launch),
-        launch_arguments={
-            'model': model,
-            'world': world,
-            'headless': headless,
+            'gui_follow': gui_follow,
             'rviz': rviz,
             'software_rendering': software_rendering,
+            'gpu_adapter': gpu_adapter,
             'x_pose': x_pose,
             'y_pose': y_pose,
             'yaw': yaw,
         }.items(),
-        condition=IfCondition(PythonExpression(
-            ["'", robot, "' == 'turtlebot3'"])),
     )
 
     # 没有指定 name，launch_ros 会把参数写到 "/**"，对进程内所有节点生效
@@ -88,24 +82,21 @@ def generate_launch_description():
         parameters=[{
             'use_sim_time': use_sim_time,
             'mapping_backend': ParameterValue(mapping_backend, value_type=str),
-            # SLAM 模式降低速度，避免扫描匹配跟不上导致叠图
-            # TB4 / slam_toolbox 用 0.15 / 0.5；TB3 的 odom_grid 仍可用 0.30 / 0.9。
-            # 之前 slam_toolbox 用过 0.10 / 0.35，但探索太慢；现在放回 0.15。
-            'max_linear_speed': ParameterValue(
-                PythonExpression([
-                    "0.15 if ('", mapping_backend, "' == 'slam_toolbox'"
-                    " or '", robot, "' == 'turtlebot4_lite') else 0.30"]),
-                value_type=float),
-            'max_angular_speed': ParameterValue(
-                PythonExpression([
-                    "0.50 if ('", mapping_backend, "' == 'slam_toolbox'"
-                    " or '", robot, "' == 'turtlebot4_lite') else 0.90"]),
-                value_type=float),
-            # TB4 的减速区缩短到 0.6 m，避免在 1 m 门洞里一直处在减速区
+            # TB4 更重、低速下激光有效帧率低，统一用 0.15 / 0.5；
+            # 之前 slam_toolbox 用过 0.10 / 0.35，但探索太慢。
+            'max_linear_speed': 0.15,
+            'max_angular_speed': 0.50,
+            # 前方安全距离 / 减速区；窄环境可以适当放宽安全距离
+            'safety_distance': ParameterValue(
+                safety_distance, value_type=float),
             'slow_distance': ParameterValue(
-                PythonExpression([
-                    "0.60 if '", robot, "' == 'turtlebot4_lite' else 1.00"]),
-                value_type=float),
+                slow_distance, value_type=float),
+            # odom_grid 地图范围；默认 400x400 @0.05 = 20x20 m。
+            # 大场景（例如 slammap 环境）要调大，否则地图会被裁掉。
+            'width': ParameterValue(map_width, value_type=int),
+            'height': ParameterValue(map_height, value_type=int),
+            'origin_x': ParameterValue(map_origin_x, value_type=float),
+            'origin_y': ParameterValue(map_origin_y, value_type=float),
         }],
     )
 
@@ -174,25 +165,36 @@ def generate_launch_description():
             'use_sim_time', default_value='true',
             description='使用 Gazebo 仿真时钟'),
         DeclareLaunchArgument(
-            'robot', default_value='turtlebot4_lite',
-            choices=['turtlebot4_lite', 'turtlebot3'],
-            description='仿真机器人：turtlebot4_lite（默认）/ turtlebot3'),
-        DeclareLaunchArgument(
             'tb4_model', default_value='lite',
             choices=['lite', 'standard'],
-            description='TurtleBot4 型号（robot:=turtlebot4_lite 时生效）'),
+            description='TurtleBot4 型号：lite / standard'),
         DeclareLaunchArgument(
-            'model', default_value=os.environ.get('TURTLEBOT3_MODEL', 'burger'),
-            description='TurtleBot3 型号（robot:=turtlebot3 时生效）：burger / waffle / waffle_pi'),
+            'lidar_source', default_value='raycast',
+            choices=['raycast', 'native'],
+            description='raycast=CPU 静态 world 射线投射；'
+                        'native=gz 原生 gpu_lidar（动态障碍）'),
         DeclareLaunchArgument(
             'world',
             default_value=os.path.join(bringup_dir, 'worlds', 'room_world.world'),
             description='Gazebo world 文件的绝对路径'),
+        DeclareLaunchArgument(
+            'real_time_factor', default_value='2.0',
+            description='仿真速度倍率（1.0 为实时）。本机实测 2.0 可稳定跑到 '
+                        '约 1.8-2.0 RTF，CPU 仍有余量'),
         DeclareLaunchArgument('headless', default_value='false'),
+        DeclareLaunchArgument(
+            'gui_follow', default_value='true',
+            description='true 时 Gazebo GUI 相机自动 Follow turtlebot4'
+                        '（仅非 headless 生效）'),
         DeclareLaunchArgument('rviz', default_value='false'),
         DeclareLaunchArgument(
-            'software_rendering', default_value='true',
-            description='强制 Mesa 软件渲染；关闭 3D 加速时必需，开启 3D 后可设 false'),
+            'software_rendering', default_value='false',
+            description='true 时强制 Mesa 软件渲染（llvmpipe）；'
+                        '默认走 WSL d3d12 硬件渲染'),
+        DeclareLaunchArgument(
+            'gpu_adapter', default_value='NVIDIA',
+            description='WSL d3d12 使用的显卡名（MESA_D3D12_DEFAULT_ADAPTER_NAME），'
+                        '如 NVIDIA / AMD；留空由 Mesa 选默认'),
         DeclareLaunchArgument(
             'explore', default_value='false',
             description='true 时启动 frontier_explorer 自动探索（不要同时遥控）'),
@@ -206,8 +208,25 @@ def generate_launch_description():
         DeclareLaunchArgument('x_pose', default_value='-3.5'),
         DeclareLaunchArgument('y_pose', default_value='2.0'),
         DeclareLaunchArgument('yaw', default_value='0.0'),
+        DeclareLaunchArgument(
+            'map_width', default_value='400',
+            description='odom_grid 地图宽度（格），0.05 m/格'),
+        DeclareLaunchArgument(
+            'map_height', default_value='400',
+            description='odom_grid 地图高度（格）'),
+        DeclareLaunchArgument(
+            'map_origin_x', default_value='-10.0',
+            description='odom_grid 地图左下角 x（map 系）'),
+        DeclareLaunchArgument(
+            'map_origin_y', default_value='-10.0',
+            description='odom_grid 地图左下角 y（map 系）'),
+        DeclareLaunchArgument(
+            'safety_distance', default_value='0.40',
+            description='激光前向安全距离（m）；窄环境可降到 0.30'),
+        DeclareLaunchArgument(
+            'slow_distance', default_value='0.60',
+            description='前方减速距离（m）'),
         sim_tb4,
-        sim_tb3,
         wait_scan,
         slam_toolbox_launch,
         robot_node,

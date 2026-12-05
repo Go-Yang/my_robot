@@ -8,8 +8,9 @@
    `world_lidar.py` 用 world 几何 + Gazebo 真值位姿做 CPU 2D 射线投射，
    不再依赖 gz 的 Ogre 渲染（llvmpipe 下 gpu_lidar 会长时间只输出 inf）。
 2. 模型自带一个 Sensors 系统插件（render_engine=ogre），和 world 里的
-   Sensors 系统（ogre2）重复；一并去掉。
-3. 相机不用，去掉相机支架的视觉/碰撞网格（link/TF 保留）。
+   Sensors 系统（ogre2）重复；一并去掉，只保留 world 的。
+3. OAK-D 相机（rgbd_camera）保留，由 world 的 Sensors 系统渲染，并通过
+   sim_turtlebot4.launch.py 里的 oakd_camera_bridge 桥接到 ROS。
 4. RPLIDAR link 保留给 RViz/TF；合成扫描按 0° 对齐底盘 +x，360 点、
    10 Hz，由 world_lidar.py 发布。
 
@@ -24,31 +25,52 @@ import subprocess
 import sys
 import xml.etree.ElementTree as ET
 
-# 全部 gpu_lidar 都去掉：激光改由 world_lidar.py 用 CPU 射线投射生成，
-# gz 不再需要任何渲染类传感器。
+# 只去掉 gpu_lidar：激光改由 world_lidar.py 用 CPU 射线投射生成。
+# OAK-D 的 rgbd_camera 保留，由 world 的 Sensors 系统渲染。
 KEEP_LIDARS = set()
 
 
 def main() -> int:
-    if len(sys.argv) < 2:
-        print('usage: tb4_urdf.py <command> [args...]', file=sys.stderr)
+    args = sys.argv[1:]
+    keep_native_rplidar = False
+    if args and args[0] == '--native-lidar':
+        keep_native_rplidar = True
+        args = args[1:]
+
+    if not args:
+        print('usage: tb4_urdf.py [--native-lidar] <command> [args...]',
+              file=sys.stderr)
         return 2
 
-    result = subprocess.run(sys.argv[1:], capture_output=True, text=True)
+    result = subprocess.run(args, capture_output=True, text=True)
     if result.returncode != 0:
         sys.stderr.write(result.stderr)
         return result.returncode
 
     root = ET.fromstring(result.stdout)
 
+    keep_lidars = set(KEEP_LIDARS)
+    if keep_native_rplidar:
+        keep_lidars.add('rplidar')
+
     removed = 0
     for parent in root.iter():
         for child in list(parent):
             if (child.tag == 'sensor'
                     and child.get('type') == 'gpu_lidar'
-                    and child.get('name') not in KEEP_LIDARS):
+                    and child.get('name') not in keep_lidars):
                 parent.remove(child)
                 removed += 1
+
+    # 动态环境用原生 gpu_lidar；官方 RPLIDAR 是 62 Hz，降到 10 Hz
+    # 以降低渲染负载，采样数和量程保持官方值（640 点 / 12 m）。
+    if keep_native_rplidar:
+        for sensor in root.iter('sensor'):
+            if (sensor.get('type') == 'gpu_lidar'
+                    and sensor.get('name') == 'rplidar'):
+                for child in sensor:
+                    if child.tag == 'update_rate':
+                        child.text = '10.0'
 
     # create3 的 URDF 自带一个模型级 Sensors 系统插件（render_engine=ogre），
     # 而 world 里已经有 Sensors 系统（ogre2）。两个系统会对同一个雷达各发布
@@ -60,15 +82,6 @@ def main() -> int:
                     and (child.get('name') == 'gz::sim::systems::Sensors'
                          or 'sensors-system' in child.get('filename', ''))):
                 parent.remove(child)
-
-    # 相机支架（OAK-D bracket）的视觉网格在雷达正后方 9 cm 处，会把后方
-    # 约 90° 的射线整段挡成 inf。本项目不用相机，去掉这个支架的视觉/碰撞
-    # 网格；雷达自己的网格保留（渲染场景需要 link 有 visual 才稳定）。
-    for link in root.iter('link'):
-        if link.get('name') == 'oakd_camera_bracket':
-            for child in list(link):
-                if child.tag in ('visual', 'collision'):
-                    link.remove(child)
 
     # 注意：成功时不要往 stderr 写任何东西，launch 的 Command 会把
     # stderr 非空当成失败。

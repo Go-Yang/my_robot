@@ -28,6 +28,11 @@ class ScanFilter(Node):
             'input_topic', '/scan_raw').value
         self.output_topic = self.declare_parameter(
             'output_topic', '/scan').value
+        # 原生 gpu_lidar 的消息 frame 是 gz 的 scoped 名字
+        # （如 turtlebot4/rplidar_link/rplidar），可以在这里统一改成
+        # TF 里真实存在的 rplidar_link。
+        self.output_frame_id = self.declare_parameter(
+            'output_frame_id', '').value
         self.min_valid_points = int(self.declare_parameter(
             'min_valid_points', 120).value)
 
@@ -44,6 +49,7 @@ class ScanFilter(Node):
         self.forwarded = 0
         self.get_logger().info(
             f'scan_filter: {self.input_topic} -> {self.output_topic}, '
+            f'output_frame_id={self.output_frame_id or "<keep>"}, '
             f'min_valid_points={self.min_valid_points}')
 
     def callback(self, msg: LaserScan) -> None:
@@ -63,6 +69,9 @@ class ScanFilter(Node):
                 f'（累计丢弃 {self.dropped} 帧）',
                 throttle_duration_sec=5.0)
             return
+
+        if self.output_frame_id:
+            msg.header.frame_id = self.output_frame_id
 
         self.forwarded += 1
         self.pub.publish(msg)
