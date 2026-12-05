@@ -162,7 +162,12 @@ void NavigationModule::goalCallback(
 }
 
 void NavigationModule::controlCallback() {
+    // 空闲时也要以 control_rate 持续发布零速。下游 motion_control 的
+    // keep-alive 时间戳每 0.5 s 才刷新一次，而 diff_drive_controller 的
+    // cmd_vel_timeout 也是 0.5 s：停发 cmd_vel 后，旧时间戳刚超过超时就被
+    // 判为过期，日志会不停刷 "Ignoring ..." / "Velocity command timed out"。
     if (!have_goal_) {
+        publishStop();
         return;
     }
 
@@ -170,6 +175,7 @@ void NavigationModule::controlCallback() {
     double y = 0.0;
     double yaw = 0.0;
     if (!getRobotPose(x, y, yaw)) {
+        publishStop();
         return;
     }
 
@@ -335,15 +341,23 @@ void NavigationModule::controlCallback() {
             angular = avoid_angular_;
 
             if (consecutive_blocks_ >= 3) {
+                // 这种窄通道环境里直接放弃目标会永远卡在原地。改为
+                // 倒车 + 转向脱困，保留目标，后续重规划继续走。
                 RCLCPP_WARN(node_->get_logger(),
-                            "连续受阻 %d 次，放弃当前目标", consecutive_blocks_);
-                have_goal_ = false;
-                path_.clear();
+                            "连续受阻 %d 次，倒车脱困", consecutive_blocks_);
                 consecutive_blocks_ = 0;
-                was_blocked_ = false;
-                publishStop();
-                return;
+                path_.clear();
+                blocked_since_ = now;
+                avoid_linear_ = rear_min > 0.30 ? -0.12 : 0.0;
+                avoid_angular_ = (left_min >= right_min ? 1.0 : -1.0) *
+                                 max_angular_speed_;
+                avoid_until_ = now + rclcpp::Duration::from_seconds(2.1);
             }
+        } else if (now < avoid_until_) {
+            // 避让锁定期内，即使这一帧暂时看不到障碍，也继续完成已选定
+            // 的转向/倒车；否则会“转一点→转回目标→再次受阻”来回抖。
+            linear = avoid_linear_;
+            angular = avoid_angular_;
         } else {
             was_blocked_ = false;
             if ((now - last_block_time_).seconds() > 5.0) {

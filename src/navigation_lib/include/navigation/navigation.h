@@ -83,7 +83,7 @@ private:
     double slow_distance_{1.00};      // 前方障碍小于此距离时线性减速（m）
     double unknown_penalty_{2.0};     // 未知格额外代价倍数（0 表示与空闲同价）
     double goal_tolerance_{0.15};     // 到达判定距离（m）
-    double max_linear_speed_{0.30};   // m/s（仿真里可超过 burger 硬件上限）
+    double max_linear_speed_{0.30};   // m/s（仿真里可超过底盘硬件上限）
     double max_angular_speed_{0.9};   // rad/s（降低角速度，保证 SLAM 扫描匹配稳定）
     double lookahead_distance_{0.32}; // 前视距离（m）
     double control_rate_{20.0};       // Hz
