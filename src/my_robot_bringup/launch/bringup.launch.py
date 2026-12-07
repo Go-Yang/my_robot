@@ -33,6 +33,8 @@ def generate_launch_description():
     tb4_model = LaunchConfiguration('tb4_model')
     world = LaunchConfiguration('world')
     lidar_source = LaunchConfiguration('lidar_source')
+    max_bounce = LaunchConfiguration('max_bounce')
+    mirror_reflectivity = LaunchConfiguration('mirror_reflectivity')
     real_time_factor = LaunchConfiguration('real_time_factor')
     headless = LaunchConfiguration('headless')
     gui_follow = LaunchConfiguration('gui_follow')
@@ -59,6 +61,8 @@ def generate_launch_description():
             'tb4_model': tb4_model,
             'world': world,
             'lidar_source': lidar_source,
+            'max_bounce': max_bounce,
+            'mirror_reflectivity': mirror_reflectivity,
             'real_time_factor': real_time_factor,
             'headless': headless,
             'gui_follow': gui_follow,
@@ -171,8 +175,15 @@ def generate_launch_description():
         DeclareLaunchArgument(
             'lidar_source', default_value='raycast',
             choices=['raycast', 'native'],
-            description='raycast=CPU 静态 world 射线投射；'
+            description='raycast=CPU 静态 world 射线投射'
+                        '（支持 <mirror> 镜面反射）；'
                         'native=gz 原生 gpu_lidar（动态障碍）'),
+        DeclareLaunchArgument(
+            'max_bounce', default_value='1',
+            description='镜面最多连续反射次数；0 关闭反射'),
+        DeclareLaunchArgument(
+            'mirror_reflectivity', default_value='-1.0',
+            description='覆盖所有镜子的反射率（0~1）；-1 使用 SDF 配置'),
         DeclareLaunchArgument(
             'world',
             default_value=os.path.join(bringup_dir, 'worlds', 'room_world.world'),

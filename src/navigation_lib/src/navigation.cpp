@@ -265,9 +265,53 @@ void NavigationModule::controlCallback() {
 
     // 激光安全保护：前方减速/停车转向，转弯时也检查转弯侧。
     // 顶着墙走会让轮子打滑，仿真里程计快速漂移，进而毁掉地图。
+    //
+    // 扫描角是相对 scan.header.frame_id 的（例如 rplidar_link）；这里先用
+    // TF 把每束射线变换到里程计基座系（odom 的 child_frame_id，通常是
+    // base_link），再判断前后左右。否则 RPLIDAR 安装偏航不为 0 时，“前方”
+    // 会被整体旋转，安全距离判断失效。
     if (scan && !scan->ranges.empty()) {
         constexpr double kFrontHalfAngle = 0.50;  // ±0.5 rad 视为前方
         constexpr double kRearHalfAngle = 2.50;   // |angle| > 2.5 rad 视为后方
+
+        const auto odom = sensor_->getLatestOdom();
+        const std::string base_frame =
+            (odom && !odom->child_frame_id.empty()) ? odom->child_frame_id
+                                                    : "base_link";
+        const std::string scan_frame =
+            scan->header.frame_id.empty() ? base_frame : scan->header.frame_id;
+
+        double scan_x = 0.0;
+        double scan_y = 0.0;
+        double scan_yaw = 0.0;
+        if (scan_frame != base_frame) {
+            if (!tf_buffer_) {
+                RCLCPP_WARN_THROTTLE(node_->get_logger(), *node_->get_clock(), 2000,
+                                     "没有 TF，无法把激光从 %s 转到 %s，停车等待",
+                                     scan_frame.c_str(), base_frame.c_str());
+                publishStop();
+                return;
+            }
+            try {
+                const auto tf = tf_buffer_->lookupTransform(
+                    base_frame, scan_frame, tf2::TimePointZero);
+                scan_x = tf.transform.translation.x;
+                scan_y = tf.transform.translation.y;
+                const auto& q = tf.transform.rotation;
+                scan_yaw = std::atan2(
+                    2.0 * (q.w * q.z + q.x * q.y),
+                    1.0 - 2.0 * (q.y * q.y + q.z * q.z));
+            } catch (const tf2::TransformException& ex) {
+                RCLCPP_WARN_THROTTLE(node_->get_logger(), *node_->get_clock(), 2000,
+                                     "激光 %s -> %s 变换失败，停车等待：%s",
+                                     scan_frame.c_str(), base_frame.c_str(), ex.what());
+                publishStop();
+                return;
+            }
+        }
+
+        const double cos_scan_yaw = std::cos(scan_yaw);
+        const double sin_scan_yaw = std::sin(scan_yaw);
         double front_min = std::numeric_limits<double>::infinity();
         double rear_min = std::numeric_limits<double>::infinity();
         double left_min = std::numeric_limits<double>::infinity();
@@ -280,18 +324,25 @@ void NavigationModule::controlCallback() {
             }
             const double raw_angle =
                 scan->angle_min + static_cast<double>(i) * scan->angle_increment;
-            const double angle = normalizeAngle(raw_angle);
+
+            // 先按扫描系取出点，再变换到基座系；距离也以基座原点为准。
+            const double lx = range * std::cos(raw_angle);
+            const double ly = range * std::sin(raw_angle);
+            const double bx = scan_x + cos_scan_yaw * lx - sin_scan_yaw * ly;
+            const double by = scan_y + sin_scan_yaw * lx + cos_scan_yaw * ly;
+            const double angle = normalizeAngle(std::atan2(by, bx));
+            const double base_range = std::hypot(bx, by);
 
             if (std::abs(angle) <= kFrontHalfAngle) {
-                front_min = std::min(front_min, range);
+                front_min = std::min(front_min, base_range);
             } else if (std::abs(angle) >= kRearHalfAngle) {
-                rear_min = std::min(rear_min, range);
+                rear_min = std::min(rear_min, base_range);
             }
             if (angle > 0.25 && angle < 1.5) {
-                left_min = std::min(left_min, range);
+                left_min = std::min(left_min, base_range);
             }
             if (angle < -0.25 && angle > -1.5) {
-                right_min = std::min(right_min, range);
+                right_min = std::min(right_min, base_range);
             }
         }
 

@@ -99,7 +99,8 @@ TB4: world + /sim_ground_truth_pose ──world_lidar(CPU 射线投射)──▶
 
 ```
 odom_grid 后端：
-  SensorNode 缓存 ──▶ log-odds 逆传感器模型 ──▶ Bresenham 射线投射 ──▶ /map
+  SensorNode 缓存 ──▶ TF 变换（扫描系→odom 基座系）──▶ log-odds 逆传感器模型
+                    ──▶ Bresenham 射线投射 ──▶ /map
                       （frame=map，发布静态 map→odom 恒等变换）
 
 slam_toolbox 后端：
@@ -164,7 +165,7 @@ class MappingBackend {
 
 | 值 | 实现 | 行为 |
 |---|---|---|
-| `odom_grid`（默认） | [odom_grid_backend.cpp](../src/mapping_lib/src/odom_grid_backend.cpp) | 自研栅格建图，发布 `/map` + 静态 `map→odom` |
+| `odom_grid`（默认） | [odom_grid_backend.cpp](../src/mapping_lib/src/odom_grid_backend.cpp) | 自研栅格建图；扫描点按 TF 变换到基座系；发布 `/map` + 静态 `map→odom` |
 | `slam_toolbox` | [slam_toolbox_backend.cpp](../src/mapping_lib/src/slam_toolbox_backend.cpp) | 外部 slam_toolbox 发布 `/map`/`map→odom`，本类只缓存 |
 | `custom_slam` | [custom_slam_backend.cpp](../src/mapping_lib/src/custom_slam_backend.cpp) | 自研 SLAM 占位，选中会打印警告且不产图 |
 
@@ -181,8 +182,9 @@ class MappingBackend {
    spawn 完成、约 9 s 后再起 GUI，保证 Entity tree 初始就包含 `turtlebot4`；
    14 s 时自动 Follow 机器人）
 2. 自定义 `robot_state_publisher`（由 `scripts/tb4_urdf.py` 生成裁剪后的 TB4 URDF）
-3. 时钟桥 + `/imu` 桥；`world_lidar.py` 用 world 几何 + 真值位姿在 CPU 上
-   生成 `/scan`；`create3_ros_gz_bridge.launch.py` 桥接底盘话题
+3. 时钟桥 + `/imu` 桥；`world_lidar.py` 用 world 几何 + 真值位姿，并从
+   `/robot_description` 解析激光安装外参，在 CPU 上生成 `/scan`（数据在
+   `rplidar_link` 系）；`create3_ros_gz_bridge.launch.py` 桥接底盘话题
 4. 5 s 后 `ros_gz_sim create` 生成 TB4
 5. 8 s 后启动 `create3_nodes.launch.py`（`motion_control`、controller spawner）
    和 `create3_gz_nodes.launch.py`（`sensors_node` / 位姿转发）
@@ -190,7 +192,8 @@ class MappingBackend {
 
 TB4 模型适配（保留 OAK-D、去掉全部 gpu_lidar、去重 Sensors 系统）集中在
 `scripts/tb4_urdf.py`。激光由 `scripts/world_lidar.py` 用 world 静态 box 几何
-+ `/sim_ground_truth_pose` 做 CPU 2D 射线投射；OAK-D `rgbd_camera` 由 gz
++ `/sim_ground_truth_pose` 做 CPU 2D 射线投射，安装外参从 `/robot_description`
+解析；OAK-D `rgbd_camera` 由 gz
 Sensors 渲染，经 `sim_turtlebot4.launch.py` 的 `oakd_camera_bridge` 桥接到
 `/oakd/rgb/preview/*`。gz server 因此也带 d3d12 环境；gz GUI / RViz 的
 `software_rendering` 单独控制（`true` 时 `LIBGL_ALWAYS_SOFTWARE=1`）。
@@ -301,7 +304,7 @@ my_robot/
     └── my_robot_bringup/
         ├── launch/{sim_turtlebot4.launch.py, bringup.launch.py, localization.launch.py}
         ├── worlds/room_world.world
-        ├── urdf/turtlebot4_{lite,standard}_nocam.urdf.xacro   # TB4 模型副本
+        ├── urdf/turtlebot4_{lite,standard}.urdf.xacro   # TB4 模型副本
         ├── config/{amcl.yaml, slam_toolbox.yaml}
         ├── rviz/my_robot.rviz
         └── scripts/{wait_for_scan.py, activate_node.sh, tb4_urdf.py, world_lidar.py, scan_filter.py}

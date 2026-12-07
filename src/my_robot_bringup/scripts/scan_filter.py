@@ -10,7 +10,7 @@
 参数：
     input_topic       默认 /scan_raw
     output_topic      默认 /scan
-    min_valid_points  默认 120（360 点模型里少于 120 个有效点就丢弃）
+    min_valid_points  默认 120（640 点模型里少于 120 个有效点就丢弃）
 """
 
 import math

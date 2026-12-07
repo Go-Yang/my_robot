@@ -21599,5 +21599,77 @@
       </link>
     </model>
 
+    <!-- ===== 镜子测试 =====
+         <mirror> 是 world_lidar.py 的自定义标签，gz 会忽略它。
+         竖直镜正对出生点（南侧 3 m），反射光返回后打到出生点北墙，
+         SLAM 里会在地图南侧多出一段“幽灵墙”。
+         倾斜镜 pitch=-0.15，用来验证非竖直镜面的 3D 反射。 -->
+    <model name="mirror_south">
+      <static>true</static>
+      <pose>2.725000 1.425000 0.750000 0.000000 0.000000 1.570796</pose>
+      <link name="link">
+        <collision name="mirror_collision">
+          <geometry>
+            <box><size>0.0400 1.2000 1.5000</size></box>
+          </geometry>
+          <mirror>
+            <enabled>true</enabled>
+            <reflectivity>1.0</reflectivity>
+            <!-- 单面镜：正面 = box 局部 +x 面（这里朝北，即出生点方向）。
+                 从南侧背面打过来按普通不透明墙处理。 -->
+            <double_sided>false</double_sided>
+          </mirror>
+        </collision>
+        <visual name="visual">
+          <geometry>
+            <box><size>0.0400 1.2000 1.5000</size></box>
+          </geometry>
+          <material>
+            <ambient>0.30 0.32 0.38 1</ambient>
+            <diffuse>0.30 0.32 0.38 1</diffuse>
+            <specular>0.9 0.9 0.9 1</specular>
+            <pbr>
+              <metal>
+                <metalness>1.0</metalness>
+                <roughness>0.05</roughness>
+              </metal>
+            </pbr>
+          </material>
+        </visual>
+      </link>
+    </model>
+
+    <model name="mirror_ne_tilted">
+      <static>true</static>
+      <pose>6.190000 6.420000 0.600000 0.000000 -0.150000 -2.618000</pose>
+      <link name="link">
+        <collision name="mirror_collision">
+          <geometry>
+            <box><size>0.0400 1.2000 1.0000</size></box>
+          </geometry>
+          <mirror>
+            <enabled>true</enabled>
+            <reflectivity>0.85</reflectivity>
+          </mirror>
+        </collision>
+        <visual name="visual">
+          <geometry>
+            <box><size>0.0400 1.2000 1.0000</size></box>
+          </geometry>
+          <material>
+            <ambient>0.30 0.32 0.38 1</ambient>
+            <diffuse>0.30 0.32 0.38 1</diffuse>
+            <specular>0.9 0.9 0.9 1</specular>
+            <pbr>
+              <metal>
+                <metalness>1.0</metalness>
+                <roughness>0.05</roughness>
+              </metal>
+            </pbr>
+          </material>
+        </visual>
+      </link>
+    </model>
+
   </world>
 </sdf>

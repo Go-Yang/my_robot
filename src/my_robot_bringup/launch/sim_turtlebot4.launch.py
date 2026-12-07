@@ -19,6 +19,11 @@ joint_state_broadcaster 直接发布，不经过 ros_gz_bridge。
     ros2 launch my_robot_bringup sim_turtlebot4.launch.py headless:=true rviz:=true
     ros2 launch my_robot_bringup sim_turtlebot4.launch.py tb4_model:=standard
     ros2 launch my_robot_bringup sim_turtlebot4.launch.py lidar_source:=native
+
+镜子反射测试：
+    ros2 launch my_robot_bringup sim_turtlebot4.launch.py \\
+        world:=$(ros2 pkg prefix my_robot_bringup)/share/my_robot_bringup/worlds/mirror_test.world
+    # max_bounce:=0 关闭反射，mirror_reflectivity:=0.5 覆盖所有镜子的反射率
 """
 
 import os
@@ -143,6 +148,9 @@ def _launch_setup(context, *args, **kwargs):
         raise RuntimeError(
             f"lidar_source 只能是 'raycast' 或 'native'，收到：{lidar_source}")
     native_lidar = lidar_source == 'native'
+    max_bounce = LaunchConfiguration('max_bounce').perform(context)
+    mirror_reflectivity = LaunchConfiguration(
+        'mirror_reflectivity').perform(context)
     x_pose = LaunchConfiguration('x_pose').perform(context)
     y_pose = LaunchConfiguration('y_pose').perform(context)
     yaw = LaunchConfiguration('yaw').perform(context)
@@ -179,7 +187,7 @@ def _launch_setup(context, *args, **kwargs):
     # 用本包的模型副本（OAK-D 相机已恢复，见 xacro 头部说明）。
     # xacro 里的 package:// 网格仍从 turtlebot4_description 解析。
     urdf_path = os.path.join(
-        bringup_dir, 'urdf', f'turtlebot4_{model}_nocam.urdf.xacro')
+        bringup_dir, 'urdf', f'turtlebot4_{model}.urdf.xacro')
     if not os.path.isfile(urdf_path):
         raise RuntimeError(f'找不到 TurtleBot4 模型文件：{urdf_path}')
     # 包装脚本会去掉 gpu_lidar 传感器（改用 world_lidar 合成扫描）；
@@ -326,7 +334,8 @@ def _launch_setup(context, *args, **kwargs):
         # ---- 激光来源 ----
         # native：gz 原生 gpu_lidar（实时看到运行时新增/移动的障碍），
         #         经 /scan_raw + scan_filter 发布 /scan。
-        # raycast：world_lidar.py 解析静态 world box（只适合静态环境）。
+        # raycast：world_lidar.py 解析静态 world box/plane（只适合静态环境），
+        #         带 <mirror> 标记的碰撞体做镜面反射。
         Node(
             package='ros_gz_bridge',
             executable='parameter_bridge',
@@ -355,7 +364,9 @@ def _launch_setup(context, *args, **kwargs):
         ExecuteProcess(
             cmd=['python3', world_lidar_script,
                  '--ros-args', '-p', 'use_sim_time:=true',
-                 '-p', f'world_file:={world}'],
+                 '-p', f'world_file:={world}',
+                 '-p', f'max_bounce:={max_bounce}',
+                 '-p', f'mirror_reflectivity:={mirror_reflectivity}'],
             name='world_lidar',
             output='screen',
             condition=raycast_lidar_cond,
@@ -519,8 +530,16 @@ def generate_launch_description():
         DeclareLaunchArgument(
             'lidar_source', default_value='raycast',
             choices=['raycast', 'native'],
-            description='raycast=world_lidar 静态 box 射线投射；'
+            description='raycast=world_lidar 静态 box/plane 射线投射'
+                        '（支持 <mirror> 镜面反射）；'
                         'native=gz 原生 gpu_lidar，支持动态障碍'),
+        DeclareLaunchArgument(
+            'max_bounce', default_value='1',
+            description='镜面最多连续反射次数；0 关闭反射，1 可复现镜像幽灵点'),
+        DeclareLaunchArgument(
+            'mirror_reflectivity', default_value='-1.0',
+            description='覆盖所有镜子的反射率（0~1）；-1 表示使用 SDF 里的 '
+                        '<reflectivity>'),
         DeclareLaunchArgument(
             'tb4_model', default_value='lite',
             choices=['lite', 'standard'],

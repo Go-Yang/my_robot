@@ -1,0 +1,219 @@
+<?xml version="1.0" ?>
+<!--
+  镜子反射测试 world（配合 world_lidar.py 的 <mirror> 支持）。
+
+  房间：x ∈ [-5, 5]，y ∈ [-4, 4]，墙高 2.2 m，带天花板。加天花板是为了
+  让倾斜镜面把光束反射到上方时也有东西能打到，产生幽灵点。
+
+  两个镜子都用薄 box（不是 <plane>）：
+    mirror_vertical  45° 摆放，把朝向它的光束转 90° 打到南墙，形成
+                     一整面“幽灵墙”；
+    mirror_tilted    带 pitch 的倾斜镜面，光束反射后打到天花板/地面，
+                     用来验证非竖直镜面的 3D 反射。
+
+  为什么用薄 box：gz 物理引擎把 <plane> 当无限平面，倾斜的无限平面会把
+  整个房间切成两半；薄 box 的物理、渲染、lidar 求交都更可控。
+  world_lidar.py 两种几何都支持（plane 更适合水平地面/无限镜面）。
+
+  机器人默认出生点 (-3.5, 2.0)，朝 +x。
+-->
+<sdf version="1.8">
+  <world name="mirror_test">
+
+    <scene>
+      <ambient>0.6 0.6 0.6 1</ambient>
+      <background>0.75 0.75 0.8 1</background>
+      <shadows>false</shadows>
+    </scene>
+
+    <physics name="default_physics" default="1" type="ode">
+      <max_step_size>0.001</max_step_size>
+      <real_time_factor>1.0</real_time_factor>
+      <real_time_update_rate>1000</real_time_update_rate>
+    </physics>
+
+    <plugin filename="gz-sim-physics-system" name="gz::sim::systems::Physics"/>
+    <plugin filename="gz-sim-user-commands-system" name="gz::sim::systems::UserCommands"/>
+    <plugin filename="gz-sim-scene-broadcaster-system" name="gz::sim::systems::SceneBroadcaster"/>
+    <plugin filename="gz-sim-sensors-system" name="gz::sim::systems::Sensors">
+      <render_engine>ogre2</render_engine>
+    </plugin>
+    <plugin filename="gz-sim-imu-system" name="gz::sim::systems::Imu"/>
+
+    <light type="directional" name="sun">
+      <cast_shadows>false</cast_shadows>
+      <pose>0 0 10 0 0 0</pose>
+      <diffuse>0.9 0.9 0.9 1</diffuse>
+      <specular>0.2 0.2 0.2 1</specular>
+      <attenuation>
+        <range>1000</range>
+        <constant>0.9</constant>
+        <linear>0.01</linear>
+        <quadratic>0.001</quadratic>
+      </attenuation>
+      <direction>-0.5 0.1 -0.9</direction>
+    </light>
+
+    <!-- 地面：world_lidar 会把它当作普通平面，反射光线向下时能打到 -->
+    <model name="ground_plane">
+      <static>true</static>
+      <link name="link">
+        <collision name="collision">
+          <geometry>
+            <plane>
+              <normal>0 0 1</normal>
+              <size>30 30</size>
+            </plane>
+          </geometry>
+        </collision>
+        <visual name="visual">
+          <geometry>
+            <plane>
+              <normal>0 0 1</normal>
+              <size>30 30</size>
+            </plane>
+          </geometry>
+          <material>
+            <ambient>0.8 0.8 0.8 1</ambient>
+            <diffuse>0.8 0.8 0.8 1</diffuse>
+          </material>
+        </visual>
+      </link>
+    </model>
+
+    <!-- ===== 房间墙体 ===== -->
+    <model name="wall_north">
+      <static>true</static>
+      <pose>0 4.1 1.1 0 0 0</pose>
+      <link name="link">
+        <collision name="collision">
+          <geometry><box><size>10.4 0.2 2.2</size></box></geometry>
+        </collision>
+        <visual name="visual">
+          <geometry><box><size>10.4 0.2 2.2</size></box></geometry>
+          <material><diffuse>0.85 0.85 0.85 1</diffuse></material>
+        </visual>
+      </link>
+    </model>
+
+    <model name="wall_south">
+      <static>true</static>
+      <pose>0 -4.1 1.1 0 0 0</pose>
+      <link name="link">
+        <collision name="collision">
+          <geometry><box><size>10.4 0.2 2.2</size></box></geometry>
+        </collision>
+        <visual name="visual">
+          <geometry><box><size>10.4 0.2 2.2</size></box></geometry>
+          <material><diffuse>0.85 0.85 0.85 1</diffuse></material>
+        </visual>
+      </link>
+    </model>
+
+    <model name="wall_west">
+      <static>true</static>
+      <pose>-5.1 0 1.1 0 0 0</pose>
+      <link name="link">
+        <collision name="collision">
+          <geometry><box><size>0.2 8.4 2.2</size></box></geometry>
+        </collision>
+        <visual name="visual">
+          <geometry><box><size>0.2 8.4 2.2</size></box></geometry>
+          <material><diffuse>0.85 0.85 0.85 1</diffuse></material>
+        </visual>
+      </link>
+    </model>
+
+    <model name="wall_east">
+      <static>true</static>
+      <pose>5.1 0 1.1 0 0 0</pose>
+      <link name="link">
+        <collision name="collision">
+          <geometry><box><size>0.2 8.4 2.2</size></box></geometry>
+        </collision>
+        <visual name="visual">
+          <geometry><box><size>0.2 8.4 2.2</size></box></geometry>
+          <material><diffuse>0.85 0.85 0.85 1</diffuse></material>
+        </visual>
+      </link>
+    </model>
+
+    <!-- 天花板：接住倾斜镜面反射上去的光束 -->
+    <model name="ceiling">
+      <static>true</static>
+      <pose>0 0 2.25 0 0 0</pose>
+      <link name="link">
+        <collision name="collision">
+          <geometry><box><size>10.4 8.4 0.1</size></box></geometry>
+        </collision>
+        <visual name="visual">
+          <geometry><box><size>10.4 8.4 0.1</size></box></geometry>
+          <material><diffuse>0.75 0.75 0.75 1</diffuse></material>
+        </visual>
+      </link>
+    </model>
+
+    <!-- ===== 镜子 =====
+         <mirror> 是 world_lidar.py 的自定义标签，gz 会忽略它。
+         reflectivity = 镜面反射概率，1.0 为理想镜面。 -->
+    <model name="mirror_vertical">
+      <static>true</static>
+      <!-- yaw=45°，把机器人方向来的光反射到南墙 -->
+      <pose>0 2.0 0.7 0 0 0.785398</pose>
+      <link name="link">
+        <collision name="mirror_collision">
+          <geometry><box><size>0.04 2.0 1.2</size></box></geometry>
+          <mirror>
+            <enabled>true</enabled>
+            <reflectivity>1.0</reflectivity>
+          </mirror>
+        </collision>
+        <visual name="visual">
+          <geometry><box><size>0.04 2.0 1.2</size></box></geometry>
+          <material>
+            <ambient>0.3 0.3 0.35 1</ambient>
+            <diffuse>0.3 0.3 0.35 1</diffuse>
+            <specular>0.9 0.9 0.9 1</specular>
+            <pbr>
+              <metal>
+                <metalness>1.0</metalness>
+                <roughness>0.05</roughness>
+              </metal>
+            </pbr>
+          </material>
+        </visual>
+      </link>
+    </model>
+
+    <model name="mirror_tilted">
+      <static>true</static>
+      <!-- pitch=-0.35 rad（约 -20°），法线带 +z 分量；yaw 让它朝向机器人。
+           放在东侧，避开 45° 镜子反射到南墙的光路。 -->
+      <pose>2.5 -1.5 0.5 0 -0.35 2.61</pose>
+      <link name="link">
+        <collision name="mirror_collision">
+          <geometry><box><size>0.04 1.6 1.0</size></box></geometry>
+          <mirror>
+            <enabled>true</enabled>
+            <reflectivity>0.85</reflectivity>
+          </mirror>
+        </collision>
+        <visual name="visual">
+          <geometry><box><size>0.04 1.6 1.0</size></box></geometry>
+          <material>
+            <ambient>0.3 0.3 0.35 1</ambient>
+            <diffuse>0.3 0.3 0.35 1</diffuse>
+            <specular>0.9 0.9 0.9 1</specular>
+            <pbr>
+              <metal>
+                <metalness>1.0</metalness>
+                <roughness>0.05</roughness>
+              </metal>
+            </pbr>
+          </material>
+        </visual>
+      </link>
+    </model>
+
+  </world>
+</sdf>

@@ -9,7 +9,7 @@
 
 ### TurtleBot 4 Lite（唯一仿真机器人）
 
-模型文件：[urdf/turtlebot4_lite_nocam.urdf.xacro](../src/my_robot_bringup/urdf/turtlebot4_lite_nocam.urdf.xacro)；
+模型文件：[urdf/turtlebot4_lite.urdf.xacro](../src/my_robot_bringup/urdf/turtlebot4_lite.urdf.xacro)；
 后处理脚本：[scripts/tb4_urdf.py](../src/my_robot_bringup/scripts/tb4_urdf.py)。
 
 | 项目 | 值 | 说明 |
@@ -18,9 +18,9 @@
 | 轮距 / 轮半径 | 0.233 m / 0.03575 m | `irobot_create_control/config/control.yaml` |
 | 里程计频率 / frame | 62 Hz，`odom → base_link` | `diff_drive_controller` |
 | 激光更新率 | **10 Hz** | `world_lidar.py` CPU 射线投射，不依赖 gz 渲染 |
-| 激光采样数 | 720 | 0.5° 角分辨率，0 ~ 2π（以底盘 +x 为 0） |
+| 激光采样数 | 720 | 0.5° 角分辨率，角度以 `rplidar_link` 为 0；当前模型 rpy=0，与底盘 +x 重合 |
 | 激光量程 | 0.164 ~ 12.0 m | 与 RPLIDAR A1M8 一致 |
-| 激光坐标系/安装位 | `rplidar_link`，相对 base_link `(0.0039, 0, 0.1395)` | link/TF 保留，合成扫描按 0° 对齐 |
+| 激光坐标系/安装位 | `rplidar_link`，相对 base_link `(0.0039, 0, 0.1395)` | link/TF 保留；`world_lidar` 从 `robot_description` 解析安装外参 |
 | IMU | 62 Hz，frame `turtlebot4/imu_link/imu` | 由 gz 桥接补充 |
 | OAK-D 相机 | `rgbd_camera`，30 Hz，320×240 | `/oakd/rgb/preview/{image_raw,depth,depth/points,camera_info}` |
 | 默认出生位姿 | `(-3.5, 2.0, 0.0)`，yaw=0 | Room A |
@@ -61,8 +61,10 @@
 | `pose_topic` | `/sim_ground_truth_pose` | Gazebo 真值位姿（nav_msgs/Odometry） |
 | `scan_topic` | `/scan` | 输出激光 |
 | `frame_id` | `rplidar_link` | 扫描坐标系 |
+| `base_frame` | `base_link` | 真值位姿所在坐标系；外参从 `robot_description` 解析 |
+| `robot_description_topic` | `robot_description` | 用于解析激光安装位姿的 URDF 话题（transient local） |
 | `rate` | `10.0` | Hz |
-| `num_rays` | `720` | 角度 0 ~ 2π，0 = 底盘 +x（0.5° 角分辨率） |
+| `num_rays` | `720` | 角度 0 ~ 2π，0 = `rplidar_link` +x（0.5° 角分辨率） |
 | `range_min` / `range_max` | `0.164` / `12.0` | m |
 | `lidar_height` | `0.1395` | 只选取与该高度相交的 box |
 
@@ -84,6 +86,10 @@
 | `mapping_backend` | `odom_grid` | `odom_grid` / `slam_toolbox` / `custom_slam` |
 
 ### 3.2 `odom_grid` 后端
+
+扫描点会按 `scan.header.frame_id` 经 TF 变换到 `odom` 的基座系
+（`child_frame_id`），因此 RPLIDAR 安装偏航/平移任意取值都正确；
+TF 不可用时该帧跳过并告警。
 
 | 参数 | 默认 | 说明 |
 |---|---|---|

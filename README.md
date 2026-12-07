@@ -177,7 +177,8 @@ TB4 模型的裁剪与仿真适配都集中在
   做 CPU 2D 射线投射，稳定发布 `/scan`（10 Hz、720 点/0.5°、0.164–12 m、
   frame `rplidar_link`）。
   - 这是仿真专用做法：只对当前这个由 box 墙组成的 world 有效；
-  - 合成扫描仍按机器人位姿输出角度/距离，建图和导航照常使用轮式 odom；
+  - 合成扫描按 `robot_description` 解析出的激光安装外参输出（数据在
+    `rplidar_link` 系，包含安装平移），模型 rpy 改变时自动适配；
   - **动态环境**（运行中新增/移动障碍）必须用 `lidar_source:=native`：
     保留官方 RPLIDAR `gpu_lidar`（10 Hz、640 点、12 m），经 `/scan_raw` +
     `scan_filter` 发布 `/scan`，frame 统一成 `rplidar_link`。`raycast` 方式
@@ -256,6 +257,8 @@ CPU 从 llvmpipe 下约 109% 降到约 0.1%（有地图数据时约 40%）。
 ### odom_grid（默认，自研）
 
 - 数据流：`/scan` + `/odom` → log-odds 逆传感器模型 → Bresenham 射线投射 → `/map`
+- 扫描点按 `scan.header.frame_id` 经 TF 变换到里程计基座系，支持任意 RPLIDAR
+  安装偏航/平移；TF 不可用时跳过该帧并告警，不会用错角度建图
 - 地图 400 × 400 格、0.05 m/格（20 m × 20 m），原点 `(-10, -10)`，QoS transient local
 - 地图 frame=`map`，同时发布静态 `map -> odom`（纯里程计建图没有定位修正）
 - 每 5 秒打印已处理帧数与空闲/占据格数
@@ -454,9 +457,8 @@ RViz 中 `/frontiers` 显示绿色候选边界点，红色球是当前探索目�
 > Gazebo GUI 和 RViz 仍会占用一部分渲染资源。追求建图速度时用 `headless:=true`，
 > 需要看地图时再加 `rviz:=true`。
 
-当前限制：odom_grid 不做扫描匹配/回环（仿真里程计足够准）；激光相对底盘的平移
-（TB4 约 4 mm）未补偿；slam_toolbox 后端在狭窄走廊里的自动探索目标
-仍可能超时，需要继续调参。
+当前限制：odom_grid 不做扫描匹配/回环（仿真里程计足够准）；slam_toolbox 后端
+在狭窄走廊里的自动探索目标仍可能超时，需要继续调参。
 
 ## 栅格导航（第三阶段）
 

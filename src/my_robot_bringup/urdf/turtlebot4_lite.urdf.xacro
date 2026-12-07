@@ -9,37 +9,60 @@
 
   其余内容复制自：
   /opt/ros/jazzy/share/turtlebot4_description/urdf/lite/turtlebot4.urdf.xacro
+
+  文件结构（装配主文件，本身不定义 macro）：
+    1. include   —— 底盘 create3 + 传感器宏库（都来自官方包）
+    2. property  —— 本工程全部尺寸/偏移，调参只改这一段
+    3. 装配      —— RPLIDAR / 相机支架 / OAK-D / base_footprint
+  宏定义在被 include 的文件里，这里只负责调用和摆位置。
 -->
 <robot name="turtlebot4" xmlns:xacro="http://ros.org/wiki/xacro">
-  <!-- Base create3 model（其中声明了 gazebo / namespace 两个 xacro arg） -->
+  <!-- ===== 1. 依赖导入 ===== -->
+  <!-- create3 底盘：提供 base_link、base_link_z_offset 等基础 link 和公共宏，
+       并声明 gazebo / namespace 两个 xacro arg（本文件后面的 $(arg gazebo) 来自这里） -->
   <xacro:include filename="$(find irobot_create_description)/urdf/create3.urdf.xacro" />
+
+  <!-- 传感器宏：rplidar / oakd / camera_bracket -->
   <xacro:include filename="$(find turtlebot4_description)/urdf/sensors/rplidar.urdf.xacro" />
   <xacro:include filename="$(find turtlebot4_description)/urdf/sensors/oakd.urdf.xacro" />
   <xacro:include filename="$(find turtlebot4_description)/urdf/sensors/camera_bracket.urdf.xacro" />
 
-  <!-- Mechanical properties -->
+  <!-- ===== 2. 全局参数 =====
+       cm2m 由 create3.urdf.xacro include 的 common_properties.urdf.xacro 定义，
+       pi 是 xacro 内建常量；下面所有 offset 单位都是米（已乘 cm2m）。 -->
+
+  <!-- RPLIDAR 安装点（相对 base_link） -->
   <xacro:property name="rplidar_x_offset"      value="${0.393584*cm2m}"/>
   <xacro:property name="rplidar_y_offset"      value="${0*cm2m}"/>
   <xacro:property name="rplidar_z_offset"      value="${7.529272*cm2m}"/>
 
+  <!-- 相机支架安装点（相对 base_link）；OAK-D 的偏移再相对支架 -->
   <xacro:property name="camera_mount_x_offset" value="${-9*cm2m}"/>
   <xacro:property name="camera_mount_y_offset" value="${0*cm2m}"/>
   <xacro:property name="camera_mount_z_offset" value="${2.914772*cm2m}"/>
 
+  <!-- OAK-D Lite 相机本体相对支架的偏移 -->
   <xacro:property name="oakd_lite_x_offset" value="${5.294026*cm2m}"/>
   <xacro:property name="oakd_lite_y_offset" value="${0*cm2m}"/>
   <xacro:property name="oakd_lite_z_offset" value="${9.25385*cm2m}"/>
 
-  <!-- Turtlebot4 sensor definitions -->
+  <!-- ===== 3. 装配 ===== -->
 
-  <!-- 官方模型把 RPLIDAR 相对底盘转了 90°（rpy 0 0 pi/2），但本项目的
-       odom_grid 建图假定激光 0° 与底盘 +x 对齐。
-       这里把偏航改成 0，否则地图会相对 odom 旋转 90°，导航方向会错。 -->
+  <!-- Turtlebot4 sensor definitions
+       Lite 版没有外壳/塔架，传感器直接挂 base_link；z 偏移里要加
+       base_link_z_offset 补上底盘离地高度（Standard 版则由 shell 关节承担）。
+       gazebo 参数决定宏内部是否生成 Gazebo 传感器插件。 -->
+
+  <!-- RPLIDAR 安装偏航：官方模型是 90°（rpy 0 0 pi/2），本项目当前设为 0。
+       world_lidar 会从 robot_description 解析安装外参，odom_grid、slam_toolbox
+       和导航安全保护都按 TF 变换，因此改回官方 90° 也能正确建图/导航。 -->
   <xacro:rplidar name="rplidar" parent_link="base_link" gazebo="$(arg gazebo)">
     <origin xyz="${rplidar_x_offset} ${rplidar_y_offset} ${rplidar_z_offset + base_link_z_offset}"
             rpy="0 0 0"/>
   </xacro:rplidar>
 
+  <!-- 相机支架固定在 base_link 上；OAK-D 装到支架上，
+       因此下面 OAK-D 的 origin 是相对支架 link 的偏移。 -->
   <xacro:camera_bracket name="oakd_camera_bracket" parent_link="base_link">
     <origin xyz="${camera_mount_x_offset} ${camera_mount_y_offset} ${camera_mount_z_offset + base_link_z_offset}"/>
   </xacro:camera_bracket>
@@ -48,7 +71,8 @@
     <origin xyz="${oakd_lite_x_offset} ${oakd_lite_y_offset} ${oakd_lite_z_offset}"/>
   </xacro:oakd>
 
-  <!-- Base footprint for navigation -->
+  <!-- Base footprint for navigation
+       导航/建图的机器人基座（nav2、slam 默认用它），与 base_link 重合。 -->
   <link name="base_footprint" />
   <joint name="base_footprint_joint" type="fixed">
     <!-- Create3's base_link is already on the ground -->

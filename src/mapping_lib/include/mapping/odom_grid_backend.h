@@ -12,7 +12,9 @@
 #include <nav_msgs/msg/odometry.hpp>
 #include <rclcpp/rclcpp.hpp>
 #include <sensor_msgs/msg/laser_scan.hpp>
+#include <tf2_ros/buffer.h>
 #include <tf2_ros/static_transform_broadcaster.h>
+#include <tf2_ros/transform_listener.h>
 
 #include "mapping/mapping_backend.h"
 
@@ -22,6 +24,8 @@ namespace mapping {
  * 自研占据栅格建图（里程计位姿）。
  *
  * 用 /scan + /odom 做 log-odds 逆传感器模型更新，发布 /map。
+ * 扫描点会按 /scan 的 header.frame_id 通过 TF 变换到里程计基座系，
+ * 因此 RPLIDAR 安装偏航/平移任意取值都正确。
  * 地图发布在 map 系，同时广播静态恒等 map -> odom
  * （没有定位修正时，map 就等于 odom）。
  */
@@ -40,7 +44,7 @@ private:
     void updateCallback();
     void publishCallback();
 
-    void integrateScan(const sensor_msgs::msg::LaserScan& scan,
+    bool integrateScan(const sensor_msgs::msg::LaserScan& scan,
                        const nav_msgs::msg::Odometry& odom);
     void raycast(int x0, int y0, int x1, int y1, bool hit);
 
@@ -55,6 +59,8 @@ private:
     rclcpp::TimerBase::SharedPtr update_timer_;
     rclcpp::TimerBase::SharedPtr publish_timer_;
     std::shared_ptr<tf2_ros::StaticTransformBroadcaster> static_tf_broadcaster_;
+    std::shared_ptr<tf2_ros::Buffer> tf_buffer_;
+    std::shared_ptr<tf2_ros::TransformListener> tf_listener_;
 
     // 地图参数
     double resolution_{0.05};   // m / cell

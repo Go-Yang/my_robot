@@ -11,8 +11,8 @@
    Sensors 系统（ogre2）重复；一并去掉，只保留 world 的。
 3. OAK-D 相机（rgbd_camera）保留，由 world 的 Sensors 系统渲染，并通过
    sim_turtlebot4.launch.py 里的 oakd_camera_bridge 桥接到 ROS。
-4. RPLIDAR link 保留给 RViz/TF；合成扫描按 0° 对齐底盘 +x，360 点、
-   10 Hz，由 world_lidar.py 发布。
+4. RPLIDAR link 保留给 RViz/TF；合成扫描按 URDF 的激光安装外参生成
+   （frame=rplidar_link），720 点、10 Hz，由 world_lidar.py 发布。
 
 裁剪后只影响仿真外观/仿真传感器，不改变底盘运动学和 RPLIDAR 的
 LaserScan 接口。

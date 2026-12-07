@@ -10,6 +10,8 @@
 
 #include <geometry_msgs/msg/transform_stamped.hpp>
 #include <nav_msgs/msg/odometry.hpp>
+#include <tf2/exceptions.h>
+#include <tf2/time.h>
 
 namespace mapping {
 
@@ -28,6 +30,9 @@ void OdomGridBackend::init(
     if (!node_ || !sensor_) {
         throw std::invalid_argument("OdomGridBackend::init 需要有效的 node 和 sensor");
     }
+
+    tf_buffer_ = std::make_shared<tf2_ros::Buffer>(node_->get_clock());
+    tf_listener_ = std::make_shared<tf2_ros::TransformListener>(*tf_buffer_);
 
     resolution_ = node_->declare_parameter<double>("resolution", resolution_);
     width_ = node_->declare_parameter<int>("width", width_);
@@ -124,7 +129,9 @@ void OdomGridBackend::updateCallback() {
         return;
     }
 
-    integrateScan(*scan, *odom);
+    if (!integrateScan(*scan, *odom)) {
+        return;  // TF 还没准备好，下一帧再试
+    }
     last_scan_stamp_ns_ = stamp_ns;
     ++scans_integrated_;
     ready_.store(true);
@@ -137,7 +144,7 @@ void OdomGridBackend::updateCallback() {
     }
 }
 
-void OdomGridBackend::integrateScan(
+bool OdomGridBackend::integrateScan(
     const sensor_msgs::msg::LaserScan& scan,
     const nav_msgs::msg::Odometry& odom)
 {
@@ -149,10 +156,53 @@ void OdomGridBackend::integrateScan(
         2.0 * (orientation.w * orientation.z + orientation.x * orientation.y),
         1.0 - 2.0 * (orientation.y * orientation.y + orientation.z * orientation.z));
 
+    const std::string base_frame =
+        odom.child_frame_id.empty() ? "base_link" : odom.child_frame_id;
+    const std::string scan_frame =
+        scan.header.frame_id.empty() ? base_frame : scan.header.frame_id;
+
+    // 激光安装外参（扫描系 -> 里程计基座系）。安装是静态的，用最新可用
+    // 的 TF 即可；如果以后换成可动云台，应改用 scan.header.stamp。
+    double scan_x = 0.0;
+    double scan_y = 0.0;
+    double scan_yaw = 0.0;
+    if (scan_frame != base_frame) {
+        if (!tf_buffer_) {
+            RCLCPP_WARN_THROTTLE(node_->get_logger(), *node_->get_clock(), 2000,
+                                 "OdomGridBackend：没有 TF，无法把激光从 %s 转到 %s",
+                                 scan_frame.c_str(), base_frame.c_str());
+            return false;
+        }
+        try {
+            const auto tf = tf_buffer_->lookupTransform(
+                base_frame, scan_frame, tf2::TimePointZero);
+            scan_x = tf.transform.translation.x;
+            scan_y = tf.transform.translation.y;
+            const auto& q = tf.transform.rotation;
+            scan_yaw = std::atan2(
+                2.0 * (q.w * q.z + q.x * q.y),
+                1.0 - 2.0 * (q.y * q.y + q.z * q.z));
+        } catch (const tf2::TransformException& ex) {
+            RCLCPP_WARN_THROTTLE(node_->get_logger(), *node_->get_clock(), 2000,
+                                 "OdomGridBackend：激光 %s -> %s 变换失败：%s",
+                                 scan_frame.c_str(), base_frame.c_str(), ex.what());
+            return false;
+        }
+    }
+
+    const double cos_scan_yaw = std::cos(scan_yaw);
+    const double sin_scan_yaw = std::sin(scan_yaw);
+    const double cos_yaw = std::cos(yaw);
+    const double sin_yaw = std::sin(yaw);
+
+    // 射线从激光安装点出发（而不是底盘中心）
+    const double lidar_x = position.x + cos_yaw * scan_x - sin_yaw * scan_y;
+    const double lidar_y = position.y + sin_yaw * scan_x + cos_yaw * scan_y;
+
     int robot_col = 0;
     int robot_row = 0;
-    if (!worldToGrid(position.x, position.y, robot_col, robot_row)) {
-        return;  // 机器人已经跑出地图范围
+    if (!worldToGrid(lidar_x, lidar_y, robot_col, robot_row)) {
+        return false;  // 机器人已经跑出地图范围
     }
 
     std::lock_guard<std::mutex> lock(map_mutex_);
@@ -175,9 +225,13 @@ void OdomGridBackend::integrateScan(
         const double angle =
             scan.angle_min + static_cast<double>(i) * scan.angle_increment;
 
-        // 激光扇面方向与底盘一致（本项目仿真的激光安装偏航为 0）
-        const double end_x = position.x + cast_range * std::cos(yaw + angle);
-        const double end_y = position.y + cast_range * std::sin(yaw + angle);
+        // 扫描系点 -> 基座系 -> odom 系
+        const double lx = cast_range * std::cos(angle);
+        const double ly = cast_range * std::sin(angle);
+        const double bx = scan_x + cos_scan_yaw * lx - sin_scan_yaw * ly;
+        const double by = scan_y + sin_scan_yaw * lx + cos_scan_yaw * ly;
+        const double end_x = position.x + cos_yaw * bx - sin_yaw * by;
+        const double end_y = position.y + sin_yaw * bx + cos_yaw * by;
 
         int end_col = 0;
         int end_row = 0;
@@ -186,6 +240,7 @@ void OdomGridBackend::integrateScan(
 
         raycast(robot_col, robot_row, end_col, end_row, hit);
     }
+    return true;
 }
 
 void OdomGridBackend::raycast(int x0, int y0, int x1, int y1, bool hit) {
